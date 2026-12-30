@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<!-- 中文直接写在代码里，没有 zh-Hans.lproj，要在这里说一声，系统自带的字才会跟着是中文 -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hans</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>FastPeek</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<!-- 图标在 Assets.car 里，由 App/Icon/AppIcon.icon 编出来 -->
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>FastPeek</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 uuthings</string>
+	<!-- 更新：清单和安装包都要验签名；什么时候查由我们自己定，不带任何电脑信息 -->
+	<key>SUFeedURL</key>
+	<string>$(FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(FEED_KEY)</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<!-- 用户点了“去允许”才会问。系统把 Wi‑Fi 名称当成位置信息 -->
+	<key>NSLocationUsageDescription</key>
+	<string>用于显示 Wi‑Fi 名称。系统将 Wi‑Fi 名称归为位置信息，FastPeek 不读取所在位置。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于显示 Wi‑Fi 名称。系统将 Wi‑Fi 名称归为位置信息，FastPeek 不读取所在位置。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>用于测量到路由器的延迟，判断网络问题是否来自本地网络。</string>
+	<!-- 只在菜单栏，不进程序坞 -->
+	<key>LSUIElement</key>
+	<true/>
+</dict>
+</plist>

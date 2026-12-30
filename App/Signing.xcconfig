@@ -1,0 +1,13 @@
+// 用哪张证书签名只写在本机的 .local/signing.xcconfig 里，不进 Git：
+//
+//   DEVELOPMENT_TEAM = 开发团队的编号
+//   CODE_SIGN_IDENTITY = Apple Development
+//
+// 没有那个文件时按“只在本机跑”来签，照样能编译。固定用一张证书，重新编译以后系统才不会再问一遍权限。
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = -
+#include? "../.local/signing.xcconfig"
+
+// 有团队才开“强化运行时”（公证要它）。没有团队也开着的话，系统不让程序载入自己带的那个库，一打开就退
+ENABLE_HARDENED_RUNTIME = $(HARDENED_$(DEVELOPMENT_TEAM:default=NONE):default=YES)
+HARDENED_NONE = NO

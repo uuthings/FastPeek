@@ -1,0 +1,117 @@
+# Xcode 工程的清单。工程文件由它生成，不进 Git：
+#
+#   xcodegen generate
+#
+# 代码几乎都在 Packages/FastPeekKit，这里把它和 App/ 里的接线合成一个库，再配两个程序的壳：
+# FastPeek 是常驻的，没有程序坞图标；Window 是大窗口，点开才跑，装在前者的 Contents/Helpers/ 里。
+name: FastPeek
+options:
+  minimumXcodeGenVersion: 2.46.0
+  deploymentTarget: { macOS: "14.0" }
+  developmentLanguage: zh-Hans
+  createIntermediateGroups: true
+configFiles:
+  Debug: App/Signing.xcconfig
+  Release: App/Signing.xcconfig
+packages:
+  FastPeekKit: { path: Packages/FastPeekKit }
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: 2
+    # 常驻程序的标识名；大窗口的是后面加 .window。正式发布以后不再改
+    APP_ID: com.uuthings.fastpeek
+    ARCHS: arm64
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_EMIT_LOC_STRINGS: NO
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    # 调试版另用一个标识名，设置和历史与正式装着的那份分开，两份能同时开着
+    Debug:
+      APP_ID: com.uuthings.fastpeek.dev
+    # 发布时按体积来：整模块优化、跨文件优化、去符号
+    Release:
+      # 更新清单在哪、用哪把公钥验。私钥只在发布用的那台电脑的钥匙串里，不进仓库。
+      # 公钥空着就不查更新：测试用的发布版在命令行写 FEED_KEY= 清空，免得去问正式的地址
+      FEED_URL: https://updates.uuthings.com/fastpeek/macos/stable/appcast.xml
+      FEED_KEY: rieYLY3/hbGPJ7tqr7rEkZQ8BGeaKmE4bVGbb1WjtcY=
+      SWIFT_OPTIMIZATION_LEVEL: -Osize
+      # 和 Package.swift 里的一样：去掉两样只在开发时有用的运行时检查，还有类型和成员的名字
+      OTHER_SWIFT_FLAGS: "$(inherited) -enforce-exclusivity=unchecked -Xfrontend -disable-dynamic-actor-isolation -Xfrontend -disable-reflection-metadata"
+      SWIFT_COMPILATION_MODE: wholemodule
+      GCC_OPTIMIZATION_LEVEL: z
+      LLVM_LTO: YES
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_STYLE: all
+      STRIP_SWIFT_SYMBOLS: YES
+targets:
+  # 两个程序的代码都在这个库里，只装一份。安装包有 2 MB 的线，分开装就超了
+  FastPeekKit:
+    type: framework
+    platform: macOS
+    sources:
+      - { path: App/Agent, excludes: [main.c, Info.plist, FastPeek.entitlements, en.lproj] }
+      - { path: App/Window, excludes: [main.c, Info.plist, Licenses.txt] }
+      - App/Shared
+    dependencies:
+      - package: FastPeekKit
+        product: FastPeekAgent
+      - package: FastPeekKit
+        product: FastPeekWindow
+      # 更新用的，先跑 Scripts/sparkle.sh 准备好
+      - { framework: Vendor/Sparkle.framework, embed: false }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).kit
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: NO
+        # 只露出两个入口，别的没用到就能去掉
+        OTHER_LDFLAGS: "-Wl,-exported_symbol,_fastpeek_agent -Wl,-exported_symbol,_fastpeek_window"
+      configs:
+        Release:
+          STRIP_STYLE: non-global
+          # 两个入口照旧；不带函数起点表，查崩溃报告时用归档里的 dSYM
+          OTHER_LDFLAGS: "-Wl,-exported_symbol,_fastpeek_agent -Wl,-exported_symbol,_fastpeek_window -Wl,-no_function_starts"
+  FastPeek:
+    type: application
+    platform: macOS
+    sources:
+      - { path: App/Agent, includes: [main.c, en.lproj/**] }
+      # 软件图标，两个程序装同一份，先跑 Scripts/icon.sh 编好
+      - { path: Vendor/icon/Assets.car, buildPhase: resources }
+    dependencies:
+      - { target: FastPeekKit, embed: true, codeSign: true }
+      - { framework: Vendor/Sparkle.framework, embed: true, codeSign: true, link: false }
+      - target: Window
+        embed: true
+        copy: { destination: wrapper, subpath: Contents/Helpers }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        INFOPLIST_FILE: App/Agent/Info.plist
+        # 开了强化运行时，不写明要用“定位”，系统连问都不问就当成没给，Wi‑Fi 名称永远读不到
+        CODE_SIGN_ENTITLEMENTS: App/Agent/FastPeek.entitlements
+  Window:
+    type: application
+    platform: macOS
+    sources:
+      - { path: App/Window, includes: [main.c, Licenses.txt] }
+      - { path: Vendor/icon/Assets.car, buildPhase: resources }
+    dependencies:
+      - { target: FastPeekKit, embed: false }
+    settings:
+      base:
+        PRODUCT_NAME: FastPeekWindow
+        INFOPLIST_FILE: App/Window/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).window
+        # 库在外面那个程序里
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../../../../Frameworks"
+        # 归档时只算一个软件，不然 Organizer 不让分发
+        SKIP_INSTALL: YES
+schemes:
+  FastPeek:
+    build: { targets: { FastPeek: all } }
+    run: { config: Debug }
+    archive: { config: Release }

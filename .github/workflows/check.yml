@@ -1,0 +1,46 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks and verify its checksum
+        run: python3 Scripts/repo/gitleaks.py --install
+      - name: Prove that the checks catch what they should
+        run: python3 Scripts/repo/test_check.py
+      - name: Check every reachable commit
+        run: python3 Scripts/repo/check.py history "$GITHUB_REF"
+      - name: Check links in documents
+        run: python3 Scripts/repo/links.py
+      - name: Check translations
+        run: python3 Scripts/strings.py --all
+
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - name: Build all libraries, tools, and tests
+        run: swift build --package-path Packages/FastPeekKit --scratch-path .local/build/kit --build-tests

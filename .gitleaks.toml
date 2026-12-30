@@ -1,0 +1,15 @@
+title = "FastPeek"
+
+[extend]
+useDefault = true
+
+# 验更新包用的公钥，本来就要公开。只放过这一个文件里的这一个值，换了钥匙要跟着改
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Sparkle public key in project.yml"
+condition = "AND"
+paths = ['''(^|/)project\.yml$''']
+regexTarget = "secret"
+regexes = ['''^rieYLY3/hbGPJ7tqr7rEkZQ8BGeaKmE4bVGbb1WjtcY=$''']

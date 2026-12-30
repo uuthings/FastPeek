@@ -1,0 +1,4 @@
+#!/bin/sh
+# 提交前查一遍整个暂存区。装法：sh Scripts/repo/hooks.sh
+set -eu
+exec python3 "$(git rev-parse --show-toplevel)/Scripts/repo/check.py" staged

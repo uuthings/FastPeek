@@ -1,0 +1,4 @@
+/* 向系统要权限时，系统的窗口里写的理由。中文的在 Info.plist */
+"NSLocationUsageDescription" = "Used to show the Wi‑Fi name, which macOS treats as location information. FastPeek does not read your location.";
+"NSLocationWhenInUseUsageDescription" = "Used to show the Wi‑Fi name, which macOS treats as location information. FastPeek does not read your location.";
+"NSLocalNetworkUsageDescription" = "Used to measure latency to your router and tell whether a problem is on your local network.";

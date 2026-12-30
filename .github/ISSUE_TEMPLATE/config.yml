@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安装与更新 / Install and update
+    url: https://github.com/uuthings/FastPeek/blob/main/docs/安装与更新.md
+    about: 安装、校验、更新和卸载 / Installing, verifying, updating, and uninstalling
+  - name: 安全问题 / Security problem
+    url: https://github.com/uuthings/FastPeek/security/advisories/new
+    about: 私下报告，不公开 / Report privately

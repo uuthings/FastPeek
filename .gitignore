@@ -1,0 +1,58 @@
+# 本机项目记忆：永不提交
+/memory/
+
+# 本机临时材料和构建产物
+/.local/
+
+# 更新用的 Sparkle，由 Scripts/sparkle.sh 准备
+/Vendor/
+
+# Xcode 和构建产物。工程文件由 project.yml 生成
+/FastPeek.xcodeproj/
+.swiftpm/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.xcresult
+*.dSYM/
+*.dmg
+*.pkg
+.build/
+
+# 本机环境
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+/.claude/worktrees/
+/.claude/settings.local.json
+
+# 设计草稿和验证用的小程序只留在本机。公开的只有下面放行的这些
+/prototype/
+/design/*
+!/design/README.md
+!/design/glyphs.json
+!/design/icon/
+/design/icon/*
+!/design/icon/light.png
+!/design/icon/dark.png
+!/design/sample/
+!/design/tools/
+/design/tools/*
+!/design/tools/app-icon.swift
+!/design/tools/export-fixture.mjs
+!/design/tools/export-glyphs.mjs
+
+# 文档同样只公开列出的这些
+/docs/*
+!/docs/README.md
+!/docs/01-功能清单.md
+!/docs/02-技术方案.md
+!/docs/03-读数方法.md
+!/docs/04-设计要求.md
+!/docs/安装与更新.md
+!/docs/install.en.md
+!/docs/发布流程.md

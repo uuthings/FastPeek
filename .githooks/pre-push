@@ -1,0 +1,4 @@
+#!/bin/sh
+# 推送前把要推的历史从头查一遍，免得合并或标签带回删掉过的内容
+set -eu
+exec python3 "$(git rev-parse --show-toplevel)/Scripts/repo/check.py" pre-push

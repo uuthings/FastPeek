@@ -1,0 +1,55 @@
+name: 问题反馈 / Bug report
+description: 报告 FastPeek 的使用问题 / Report a problem with FastPeek
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        中英文均可。Issue 是公开的，请勿附上序列号、IP 地址、Wi‑Fi 名称、完整的进程列表和含有私人内容的截图。
+        English and Chinese are welcome. Issues are public: please leave out serial numbers, IP addresses, Wi‑Fi names, full process lists, and screenshots with private content.
+  - type: input
+    id: version
+    attributes:
+      label: FastPeek 版本 / FastPeek version
+      description: 见“设置 › 关于” / See Settings › About
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本 / macOS version
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: 机型和芯片 / Mac model and chip
+      placeholder: MacBook Pro 16, M2 Max
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际结果 / Expected and actual result
+      description: 读数不正确时，请写明是哪一项，以及其他软件显示的数值 / If a reading is wrong, name it and include the value another app shows
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息 / Additional context
+      description: 外接屏数量、是否开启灵动岛或吸附球等 / Number of external displays, whether the island or bubble is on, and so on
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私 / Privacy
+      options:
+        - label: 以上内容不含序列号、IP 地址、完整的进程列表和其他私人信息 / This report has no serial numbers, IP addresses, full process lists, or other private information
+          required: true

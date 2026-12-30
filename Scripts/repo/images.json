@@ -1,0 +1,29 @@
+{
+  "App/Icon/AppIcon.icon/Assets/dark.heic": [
+    "0b81c9f37e90723d33ca98d66b14b497b59c9aae80dce18b9b74aa7481e0692a"
+  ],
+  "App/Icon/AppIcon.icon/Assets/light.heic": [
+    "188aa3bfb9243fd6944b8c7a99c721572c56a84600cb05db5e22221608968a81"
+  ],
+  "design/icon/dark.png": [
+    "8eefe5fe3138133452ea4f74a76cb729e379b9333228bc7e9c133709a676f13a"
+  ],
+  "design/icon/light.png": [
+    "4216a0ed52d397f0f3c0a10a9873c9e7b646193ba2e03e8bc4cb95a8dd7f9d84"
+  ],
+  "assets/history.png": [
+    "ac196ac387fe3fb53e9a093b4d6de164e9713edb33b434269bdcd37eada1d6a6"
+  ],
+  "assets/icon.png": [
+    "d5ff6b9667d39c19c48e8c62bb4fd6c0eac3bbc7ae5d2f47c0621c2bb28d26b9"
+  ],
+  "assets/island.png": [
+    "170342ec558f7b7998e6d0b415fa8a3c8c5820916a6a7ee163650165df1ecf01"
+  ],
+  "assets/panel-dark.png": [
+    "bc8ebc76e99aa4cdad3fdf0305d27d2f0e3abd2257d1a8bb165f370237b268ea"
+  ],
+  "assets/panel-light.png": [
+    "8a9646d09b1905e8c32d0e5053137f8e46ceb5e2209c42af8db50ba12339a596"
+  ]
+}
