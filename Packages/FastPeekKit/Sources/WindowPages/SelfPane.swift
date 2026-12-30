@@ -100,8 +100,10 @@ final class UpdateCard: Box, Lays {
                 else { button = L("检查更新"); ask = .check; note = last; if last.isEmpty { title = L("尚未检查"); tip = L("仅查询版本，不发送电脑信息") } else { title = L("已是最新版本") } }
             }
         }
-        /// 更新说明可能带网页标签，只留字，一条一行
-        static func items(_ s: String) -> [String] {
+        /// 更新说明可能带网页标签，只留字，一条一行。中英两份写在一起：<ul lang="zh-Hans">…</ul><ul lang="en">…</ul>，照界面的语言挑一份。
+        /// 清单里另有按语言分开写的办法，但 Sparkle 只看系统的语言，软件里换过就不对了
+        static func items(_ all: String, isChinese: Bool = Tongue.isChinese) -> [String] {
+            let s = all.matches(of: #/<ul lang="([^"]+)">(.*?)</ul>/#.dotMatchesNewlines()).first { $0.1.hasPrefix("zh") == isChinese }.map { String($0.2) } ?? all
             func plain(_ s: String) -> String {
                 s.replacing(#/<[^>]+>/#, with: "").replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
                     .replacing(#/^\s*(?:[-*•·]\s+)?/#, with: "").trimmingCharacters(in: .whitespacesAndNewlines)

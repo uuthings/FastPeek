@@ -579,7 +579,10 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
         #expect(GeneralPane.when(now.addingTimeInterval(-600), now, c).hasPrefix("今天") && GeneralPane.when(now.addingTimeInterval(-86400), now, c).hasPrefix("昨天") && !GeneralPane.when(now.addingTimeInterval(-3 * 86400), now, c).contains("天"))
     }
     @Test func 更新说明只留字() {
-        let items = UpdateCard.Words.items; #expect(items("<h2>0.2.0</h2><ul><li>打开 <b>更快</b></li>\n<li>A &amp; B</li></ul>") == ["打开 更快", "A & B"] && items("一句话") == ["一句话"] && items("- 甲\n\n- 乙") == ["甲", "乙"] && items("<p>甲</p><p>乙</p>") == ["甲", "乙"] && items("").isEmpty)
+        func items(_ s: String, isChinese: Bool = true) -> [String] { UpdateCard.Words.items(s, isChinese: isChinese) }; #expect(items("<h2>0.2.0</h2><ul><li>打开 <b>更快</b></li>\n<li>A &amp; B</li></ul>") == ["打开 更快", "A & B"] && items("一句话") == ["一句话"] && items("- 甲\n\n- 乙") == ["甲", "乙"] && items("<p>甲</p><p>乙</p>") == ["甲", "乙"] && items("").isEmpty)
+        // 中英两份写在一起的，照界面的语言挑；只有一种语言的照原样
+        let both = "<ul lang=\"zh-Hans\"><li>更快</li>\n<li>更省</li></ul><ul lang=\"en\"><li>Faster</li></ul>"; #expect(items(both, isChinese: true) == ["更快", "更省"] && items(both, isChinese: false) == ["Faster"])
+        #expect(items("<ul lang=\"en\"><li>Faster</li></ul>", isChinese: true) == ["Faster"])
     }
     @Test func 导入只认自己的文件() throws {
         let store = SettingsStore(inMemory: Settings()), p = GeneralPane(feed: Fixture.idle.feed(), ink: .light, store: store, agent: AgentLink(showing: AgentState()), stress: noStress) { History(path: "/dev/null/x", readOnly: true) }
