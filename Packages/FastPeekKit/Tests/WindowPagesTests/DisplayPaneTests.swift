@@ -139,7 +139,7 @@ private func picked(_ name: String, in v: NSView) -> String? { find(name, .popUp
         click("CPU", p); #expect(on(p) == ["CPU"]); click(L("内存"), p); click(L("温度"), p); #expect(on(p) == ["CPU", L("内存"), L("温度")] && s.value.islandRest?.map(\.kind) == [.cpu, .memory, .temperature])
         // 满四样，没挑的点不动；去掉中间一个，后面的往前补
         click("GPU", p); click(L("下载"), p); #expect(s.value.islandRest?.map(\.kind) == [.cpu, .memory, .temperature, .gpu]); click(L("内存"), p); #expect(on(p) == ["CPU", L("温度"), "GPU"]); click(L("下载"), p); #expect(on(p).last == L("下载"))
-        back()?.accessibilityPerformPress(); #expect(s.value.islandRest == nil && s.value.islandItems == was, "展开后显示的不受影响")
+        _ = back()?.accessibilityPerformPress(); #expect(s.value.islandRest == nil && s.value.islandItems == was, "展开后显示的不受影响")
     }
     /// 小巧、全看各记各的
     @Test func 两种宽窄各一份() {
