@@ -22,7 +22,8 @@ v=$out/Versions/B
 rm -rf $v/XPCServices $v/PrivateHeaders $out/XPCServices $out/PrivateHeaders
 find $out -type d -name '*.lproj' ! -name en.lproj ! -name Base.lproj ! -name zh_CN.lproj -prune -exec rm -rf {} +
 for f in $v/Sparkle $v/Autoupdate $v/Updater.app/Contents/MacOS/Updater; do lipo -thin arm64 $f -output $f.thin && mv $f.thin $f && chmod 755 $f; done
-codesign -f -s - $v/Autoupdate $v/Updater.app $out 2>/dev/null
+# 这两个小程序要开着“强化运行时”，Xcode 重签时照抄，少了公证通不过
+codesign -f -s - -o runtime $v/Autoupdate $v/Updater.app $out 2>/dev/null
 cp $work/all/LICENSE Vendor/Sparkle-LICENSE.txt
 # 给安装包和清单签名用的工具
 mkdir Vendor/bin && cp $work/all/bin/{sign_update,generate_keys} Vendor/bin
