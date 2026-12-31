@@ -58,7 +58,8 @@ class Peek:
         run(SIGN, f"{self.www}/appcast.xml", "--ed-key-file", key)
         if down: self.web.server_close()
         else: threading.Thread(target=self.web.serve_forever, daemon=True).start()
-        run("defaults", "write", self.id, "settings", "-string", json.dumps({"greeted": True, "update": mode}))
+        # 图标关着，几份一起跑也不会占菜单栏
+        run("defaults", "write", self.id, "settings", "-string", json.dumps({"greeted": True, "update": mode, "iconOn": False}))
         self.ear = sp.Popen([helper, "listen", self.id], stdout=sp.PIPE, text=True)
         threading.Thread(target=lambda: [self.said.append(json.loads(l)) for l in self.ear.stdout if l.strip()], daemon=True).start()
         time.sleep(0.5); run("open", "-g", self.app)
