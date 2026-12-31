@@ -22,7 +22,7 @@ final class GeneralPane: SettingsPane {
         let clock = Format.clock(t, calendar: cal)
         if cal.isDate(t, inSameDayAs: now) { return L("今天 %@", clock) }
         if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(t, inSameDayAs: y) { return L("昨天 %@", clock) }
-        return Format.date(t, calendar: cal)
+        return day(t, now: now, cal)
     }
 
     // MARK: 平时
@@ -118,9 +118,9 @@ final class GeneralPane: SettingsPane {
     private func swap(_ new: Settings, _ says: String) { var isKept = false; store.edit { isKept = $0.replace(with: new) }; say(isKept ? says + L("，数据保留时间不变") : says) }
     /// 温度、CPU；多于三样只写几样
     static func list(_ all: [Keep]) -> String { all.count > 3 ? L("%d 样", all.count) : all.map(\.name).joined(separator: L("、")) }
-    /// 哪一天：12 月 24 日，去年 12 月 24 日，再早的写上是哪年
+    /// 哪一天：今年的写 12 月 24 日，更早的写上是哪年
     static func day(_ t: Date, now: Date = Date(), _ cal: Calendar = .current) -> String {
-        let ago = cal.component(.year, from: now) - cal.component(.year, from: t); return ago == 1 ? L("去年 %@", Format.date(t, calendar: cal)) : Format.date(t, ago == 0 ? "MMMd" : "yMMMd", calendar: cal)
+        Format.date(t, cal.isDate(t, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd", calendar: cal)
     }
     /// 从哪天记起，后面接着写。今天才开始的写几点
     static func since(_ t: Date, now: Date = Date(), _ cal: Calendar = .current) -> String { loose(cal.isDate(t, inSameDayAs: now) ? L("今天 %@", Format.clock(t, calendar: cal)) : day(t, now: now, cal)) }
@@ -141,14 +141,14 @@ final class GeneralPane: SettingsPane {
         onSync { [weak row, weak each, weak more] s in
             let own = Keep.allCases.filter { s.keepApart[$0.rawValue] != nil }; more?.isOpen = Self.isApart; each?.isHidden = !Self.isApart
             // 收着时，另外设了哪几样也写出来，免得忘了
-            let words = s.keep.days > 0 ? L("到期后自动删除") : L("不自动删除，每年约增加 31 MB")
+            let words = s.keep.days > 0 ? L("到期后自动删除") : L("不自动删除，每年约增加 7 MB")
             row?.note = Remark(own.isEmpty || Self.isApart ? words : words + (own.count > 3 ? L("。%d 项已单独设置", own.count) : L("。%@已单独设置", Self.list(own))))
         }
     }
     /// 一个下拉，挑了“自定义天数”的左边多一个填天数的框。k 空着是总的那个
     private func span(_ k: Keep?) -> [NSView] {
         let name = k?.name ?? L("统计数据"), usual = KeepSpan.usual + [0], first = k == nil ? 0 : 1, range = KeepSpan.range
-        let names = (k == nil ? [] : [L("默认跟随")]) + [L("30 天"), L("3 个月"), L("1 年"), L("永不清除"), L("自定义天数")], own = names.count - 1
+        let names = (k == nil ? [] : [L("默认跟随")]) + [L("30 天"), L("3 个月"), L("1 年"), L("一直保留"), L("自定义天数")], own = names.count - 1
         func now(_ s: Settings) -> KeepSpan? { if let k { s.keepApart[k.rawValue] } else { s.keep } }
         weak var box: NumberEntry?, list: Choice?
         let days = NumberEntry(L("%@保留天数", name), 30, Double(range.lowerBound)...Double(range.upperBound), unit: L("天"), width: 60, late: true, ink: ink) { [weak self] v in if let box { self?.keep(k, KeepSpan(Int(v.rounded()), isOwn: true), by: box) } }
@@ -158,7 +158,7 @@ final class GeneralPane: SettingsPane {
             // 先照现在的天数填上，什么都不删，填了更小的数再问。现在是一直留着的，先填两年
             else if now(s)?.isOwn != true { keep(k, KeepSpan(k.map { s.days($0) ?? 730 } ?? (s.keep.days > 0 ? s.keep.days : 730), isOwn: true), by: list) }
         }
-        box = days; list = pick; days.onBad = { [weak self] in if !$0.isEmpty { self?.say($0, icon: .info) } }
+        (days.input as? NSTextField)?.formatter = Digits(String(range.upperBound).count); box = days; list = pick; days.onBad = { [weak self] in if !$0.isEmpty { self?.say($0, icon: .info) } }
         onSync { [weak days, weak pick] s in
             // 不在现成那几档里的，都算自己填的
             let v = now(s), i = v.map { v in v.isOwn ? own : usual.firstIndex(of: v.days).map { $0 + first } ?? own } ?? 0
@@ -276,6 +276,22 @@ private final class CheckRow: Box {
         let name = add(TextLine(r.name, Fonts.text(), r.state == .absent ? ink.ink2 : ink.ink, limit: 300), 0, y + 18), isGood = r.state == .good
         add(TextLine(r.text, Fonts.text(isGood ? Size.body : Size.note), isGood ? ink.ink : r.state == .bad ? ink.warn : ink.ink2, limit: 610 - name.width), 626, y + 18, .right)
         add(Voice(CGRect(x: 0, y: y, width: 626, height: 28)), 0, y).read(r.full, r.text)
+    }
+}
+
+/// 只收数字，最多 most 位。多打的那一位进不去，光标不动；粘进来的先去掉不是数字的，再截到放得下为止
+private nonisolated final class Digits: Formatter {
+    private let most: Int
+    init(_ most: Int) { self.most = most; super.init() }
+    required init?(coder: NSCoder) { nil }
+    override func string(for x: Any?) -> String? { x as? String }
+    override func getObjectValue(_ x: AutoreleasingUnsafeMutablePointer<AnyObject?>?, for s: String, errorDescription: AutoreleasingUnsafeMutablePointer<NSString?>?) -> Bool { x?.pointee = s as NSString; return true }
+    override func isPartialStringValid(_ new: AutoreleasingUnsafeMutablePointer<NSString>, proposedSelectedRange at: NSRangePointer?, originalString old: String, originalSelectedRange was: NSRange, errorDescription: AutoreleasingUnsafeMutablePointer<NSString?>?) -> Bool {
+        let isGood = { (s: String) in s.allSatisfy { ("0"..."9").contains($0) } }, all = new.pointee, kept = old.utf16.count - was.length, count = all.length - kept
+        if all.length <= most, isGood(all as String) { return true }; guard count > 0, all.length >= was.location + count else { return false }
+        let fresh = all.substring(with: NSRange(location: was.location, length: count)).filter { isGood(String($0)) }.prefix(max(0, most - kept))
+        if !fresh.isEmpty { new.pointee = (old as NSString).replacingCharacters(in: was, with: String(fresh)) as NSString; at?.pointee = NSRange(location: was.location + fresh.count, length: 0) }
+        return false
     }
 }
 

@@ -39,7 +39,7 @@ public enum Keep: String, Codable, Sendable, CaseIterable {
 /// 留多久
 public struct KeepSpan: Codable, Equatable, Hashable, Sendable {
     /// 现成的几档，和自己能填多少天
-    public static let usual = [30, 90, 365], range = 1...3650
+    public static let usual = [30, 90, 365], range = 1...9999
     /// 0 是一直留着
     public var days: Int
     /// 是自己填的天数，不是现成的那几档

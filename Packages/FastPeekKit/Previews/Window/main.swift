@@ -6,16 +6,18 @@ import Kit
 import PreviewHost
 import SQLite3
 
-// 整个大窗口，存成图片。--show 写页名（history、display……）；--press 按读屏软件念的名字点几下，用逗号隔开，写开头几个字就行：
+// 整个大窗口，存成图片。--show 写页名（history、display……）；--press 按读屏软件念的名字点几下，用逗号隔开，写开头几个字就行，“柱12”是点大图上从左数第 12 根（从 0 数起）：
 //
 //     preview-window --show history --press "CPU,7 天" --st busy --theme dark --shot out.png
 //
-// --st 平时、干重活、快见底：idle|busy|low；--rec 记了多久：long|year|days|new|none，long 是两年九个月；--clear 删掉哪几类（temperature,apps……），--again 删完又记了多少分钟；--at 从别处点进来看哪一样（core.3、Tp01、fan.0……）；
+// --st 平时、干重活、快见底：idle|busy|low；--rec 记了多久：long|year|days|new|none，long 是两年九个月；--keep 留多少天，0 是一直留着，long 平时就是；--own 自定义里填的：3d、24h、90m；--clear 删掉哪几类（temperature,apps……），--again 删完又记了多少分钟；--at 从别处点进来看哪一样（core.3、Tp01、fan.0……）；
 // --over 鼠标停在图上从左数几点的地方；--scroll 右边那一栏滚到多高；--fresh 有新版；--height 窗口多高；--off 关掉哪几类；--offline 断着网；--paused 暂停着；--bare 哪样忙都不帮。
 // --home 主时区选哪座城市（上海、Asia/Shanghai），auto 是跟着系统；电脑在哪用 TZ=America/Los_Angeles 起。写了它，示例的数就是北京那一刻的，和稿子的“电脑带到”一样；
 // 写 --window 就开一个真的窗口，数每秒变一次。
 
 func press(_ name: Substring, in v: NSView) -> Bool {
+    // 大图上从左数第几根柱
+    if name.hasPrefix("柱"), let i = Int(name.dropFirst()), let c = every(HistoryChart.self, in: v).first, let n = c.record?.points.count, let w = c.subviews[0].layer!.sublayers!.first(where: { !($0 is TextLine) && $0.frame.height == 1 })?.frame.width { c.choose(w * (CGFloat(i) + 0.5) / CGFloat(n)); return true }
     if !v.isHidden, v.isAccessibilityElement(), v.accessibilityLabel()?.hasPrefix(name) == true, v.accessibilityPerformPress() { return true }
     return v.subviews.contains { press(name, in: $0) }
 }
@@ -47,6 +49,7 @@ PreviewHost.Preview.run { p in
     if let what = p["clear"] { history = cleared(history, what, st, again: p["again"].flatMap(Int.init) ?? 0, now: Past.now(st, p.feed.now)) }
     let off = Set((p["off"] ?? "").split(separator: ",").compactMap { Topic(rawValue: String($0)) })
     var s = Settings(); s.islandOn = true; s.ballOn = true; s.paused = p["paused"] != nil; s.off = off; s.theme = p["theme"] == "dark" ? .dark : .light
+    s.keep = KeepSpan(p["keep"].flatMap(Int.init) ?? (p["rec"] == "long" ? 0 : 365)); if let x = p["own"].flatMap(Own.init(saved:)) { HistoryPane.kept.own = x }
     var now = Past.now(st, p.feed.now)
     // 关掉的模块，真的软件不读，这里也空着
     if off.contains(.temperature) { now.sensors = []; now.fans = []; now.cpu.temperature = nil; now.gpu.temperature = nil; for i in now.cpu.cores.indices { now.cpu.cores[i].temperature = nil } }

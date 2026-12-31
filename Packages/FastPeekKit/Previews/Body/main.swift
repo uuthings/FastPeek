@@ -40,7 +40,10 @@ Preview.run { p in
     if p["view"] == "use" { _ = pane.named(L("占用"))?.accessibilityPerformPress() }
     if let n = p["pick"] { _ = pane.named(L(n))?.accessibilityPerformPress() }
     if let n = p["hover"] { pane.named(L(n))?.over(true) }
+    #if DEBUG
+    // 只有调试版看得到库里面的东西
     if let x = p["over"].flatMap(Double.init) { pane.refresh(feed); pane.pointCurve(x) }
+    #endif
 
     // 预览的壳每秒把原来的数再推一遍，这里接着推一份动过的
     var turning = false; if p["live"] != nil { feed.on(.tick, pane) { if !turning { turning = true; feed.push(Samples.shake(feed.now)); turning = false } } }

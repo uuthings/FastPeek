@@ -41,7 +41,7 @@ FastPeek 没有账号，没有统计，不上传读数、历史和进程列表�
 | 压力测试记录 | `~/Library/Application Support/FastPeek/Stress/` |
 | 设置、断网记录和提醒状态 | `~/Library/Preferences/com.uuthings.fastpeek.plist`、`com.uuthings.fastpeek.window.plist` |
 
-- 历史默认保留 1 年，可在“设置 › 通用”中改为 30 天、3 个月、1–3650 天或永不清除，也可按类型分别设置。
+- 历史默认保留 1 年，可在“设置 › 通用”中改为 30 天、3 个月、1–9999 天或一直保留，也可按类型分别设置。
 - Wi‑Fi 名称、IP 地址和序列号不写入历史。序列号只在“本机信息”中点击后显示，“复制全部”不包含序列号。
 
 ## 删除
@@ -96,7 +96,7 @@ It does not need an administrator password, Full Disk Access, Screen Recording, 
 | Stress test records | `~/Library/Application Support/FastPeek/Stress/` |
 | Settings, outage records, and alert status | `~/Library/Preferences/com.uuthings.fastpeek.plist` and `com.uuthings.fastpeek.window.plist` |
 
-- History is kept for 1 year by default. In Settings › General you can choose 30 days, 3 months, 1–3650 days, or forever, and set each type separately.
+- History is kept for 1 year by default. In Settings › General you can choose 30 days, 3 months, 1–9999 days, or forever, and set each type separately.
 - Wi‑Fi names, IP addresses, and serial numbers are not written to history. The serial number appears in About This Mac only after you click it, and copying all details leaves it out.
 
 ### Deleting your data

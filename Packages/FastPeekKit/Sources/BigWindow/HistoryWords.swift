@@ -2,7 +2,7 @@ import AppKit
 import Core
 import Kit
 
-// 历史页的几样算法和说法，不碰画面，都有测试
+// 历史页的几样算法和说法，不碰画面，都有测试。看多长一段、怎么切，见 HistoryPlan.swift
 
 /// 历史分成八类，页面上面一类一张小卡
 enum Kind: Int, CaseIterable {
@@ -33,9 +33,6 @@ extension Metric {
 
 /// 名字后面接着写中文的，末尾是英文和数字时隔开一点：CPU 的功耗、性能核 3 的温度
 func apart(_ name: String) -> String { Tongue.isChinese && name.last?.isASCII == true ? name + " " : name }
-
-/// 夹在中文正中间的，两头是英文和数字时都隔开一点：按 GMT-8 时间
-func wedged(_ name: String) -> String { (Tongue.isChinese && name.first?.isASCII == true ? " " : "") + apart(name) }
 
 // MARK: 一样读数
 
@@ -192,130 +189,77 @@ extension Sensor {
     var isOne: Bool { kind == .temperature && name.last?.isNumber == true && ["能效核", "性能核", "超级核", "CPU 核", "GPU"].contains(name[..<(name.lastIndex(of: " ") ?? name.startIndex)]) }
 }
 
-// MARK: 多长一段、怎么切
+// MARK: 读出来的一段
 
-/// 时间范围
-enum Period: Int, CaseIterable {
-    case hour, day, week, month, year, all
-    var name: String { switch self { case .hour: L("1 小时"); case .day: L("24 小时"); case .week: L("7 天"); case .month: L("30 天"); case .year: L("1 年"); case .all: L("全部", of: "多长一段") } }
-    /// 能挑哪几段。记得比一年还多出一周，才有“全部”：默认只留一年，每天半夜过期的那一天要分几个小时才清完，不多留一周，按钮就会夜里冒出来、早上又没了
-    static func list(_ first: Date?, now: Date, calendar c: Calendar = .current) -> [Period] {
-        let isLong = first.map { f in c.date(byAdding: .day, value: -371, to: c.startOfDay(for: now)).map { f < $0 } ?? false } ?? false; return isLong ? allCases : allCases.filter { $0 != .all }
-    }
-    /// 一共几天，头一天从 0 点算；不到一天的是几分钟
-    fileprivate var days: Int? { switch self { case .hour, .day: nil; case .week: 7; case .month: 30; case .year: 364; case .all: 36_500 } }
-    /// “近 24 小时最高”
-    func best(low: Bool) -> String {
-        switch self {
-        case .hour: low ? L("近 1 小时最低") : L("近 1 小时最高"); case .day: low ? L("近 24 小时最低") : L("近 24 小时最高"); case .week: low ? L("近 7 天最低") : L("近 7 天最高")
-        case .month: low ? L("近 30 天最低") : L("近 30 天最高"); case .year: low ? L("近一年最低") : L("近一年最高"); case .all: low ? L("历史最低") : L("历史最高")
-        }
-    }
-}
-
-/// 一段时间怎么画。看真的记了多久，不看按了哪个按钮
-struct Plan: Equatable {
-    enum Shape: Equatable {
-        /// 一条曲线：1 小时、24 小时；别的几段里，一共还没记满一天半的
-        case line
-        /// 几小时一根：从头一条到今天不到 8 天的，四天以内两小时一根，不然四小时
-        case hours(Int)
-        /// 一天一根、一周一根、一个月一根：45 天以内的，一年以内的，和再长的
-        case days, weeks, months
-    }
-    var shape: Shape
-    /// 每一格从哪开始，最后多一个结尾：现在这一分钟过完
-    var edges: [Date]
-    /// 这段时间没记满的，从哪一刻开始记的
-    var since: Date?
-
-    /// first 是库里最早的一条。一条都没有，或者才记了不到一分钟，是 nil
-    init?(_ p: Period, first: Date?, now: Date, calendar c: Calendar = .current) {
-        func minute(_ t: Date) -> Date { Date(timeIntervalSince1970: (t.timeIntervalSince1970 / 60).rounded(.down) * 60) }
-        guard let first, case let end = minute(now), end.timeIntervalSince(first) >= 60 else { return nil }
-        let today = c.startOfDay(for: now), start = p.days.map { c.date(byAdding: .day, value: 1 - $0, to: today)! } ?? end.addingTimeInterval(p == .hour ? -3600 : -86400), from = max(start, minute(first))
-        since = first <= start.addingTimeInterval(60) ? nil : from
-        guard let most = p.days, end.timeIntervalSince(from) > 36 * 3600 else {
-            shape = .line; edges = History.steps(Int(end.timeIntervalSince(from) / 60) + 1, each: 1, now: now); return
-        }
-        let days = min(most, c.dateComponents([.day], from: c.startOfDay(for: from), to: today).day! + 1)
-        func day(_ back: Int) -> Date { c.startOfDay(for: c.date(byAdding: .day, value: -back, to: today)!) }
-        if days <= 8 {
-            // 照每天的钟点切
-            let step = days <= 4 ? 2 : 4; shape = .hours(step); var all: [Date] = []
-            for d in (0..<days).reversed() { for h in stride(from: 0, to: 24, by: step) { if let t = c.time(h * 60, of: day(d)), t <= now { all.append(t) } } }
-            edges = all + [end.addingTimeInterval(60)]
-        } else if days <= 45 { shape = .days; edges = History.days(days, now: now, calendar: c) } else if days > 364 {
-            shape = .months; var all: [Date] = [], m = c.dateInterval(of: .month, for: from)?.start ?? from
-            while m <= now { all.append(m); guard let next = c.date(byAdding: .month, value: 1, to: m) else { break }; m = next }; edges = all + [end.addingTimeInterval(60)]
-        } else {
-            // 从今天往回，七天一组；头一组可以不满
-            shape = .weeks; let n = (days + 6) / 7; edges = (0..<n).reversed().map { day(min(days, ($0 + 1) * 7) - 1) } + [end.addingTimeInterval(60)]
-        }
-    }
-
-    /// 头一天开头还没开始记的几格不画。那一整天都没有的不算，那是没开机
-    func skip(_ known: [Bool], calendar c: Calendar = .current) -> Int {
-        guard case .hours = shape else { return 0 }
-        let first = edges.dropLast().prefix { c.isDate($0, inSameDayAs: edges[0]) }.count, n = known.prefix(first).prefix { !$0 }.count
-        return n == first ? 0 : n
-    }
-}
-
-extension Plan.Shape {
-    /// 图上面写的那句：一根是多久
-    func each(low: Bool) -> String {
-        switch self {
-        case .line: ""
-        case .hours(let n): low ? L("每 %d 小时一柱，取最低值", n) : L("每 %d 小时一柱，取最高值", n)
-        case .days: low ? L("每天一柱，取最低值") : L("每天一柱，取最高值")
-        case .weeks: low ? L("每周一柱，取最低值") : L("每周一柱，取最高值")
-        case .months: low ? L("每月一柱，取最低值") : L("每月一柱，取最高值")
-        }
-    }
-    /// 点了一根柱，大数旁边写的：那 4 小时里最高、那天最高
-    func best(low: Bool) -> String {
-        switch self {
-        case .line: L("所选时刻")
-        case .hours: low ? L("该时段最低") : L("该时段最高")
-        case .days: low ? L("当天最低") : L("当天最高")
-        case .weeks: low ? L("当周最低") : L("当周最高")
-        case .months: low ? L("当月最低") : L("当月最高")
-        }
-    }
+/// 八张小卡写哪个数。只管小卡，大图和最高的几次不跟着换
+enum Stat: Int, CaseIterable {
+    case high, average, low
+    var name: String { switch self { case .high: L("最高"); case .average: L("平均"); case .low: L("最低") } }
+    /// 切换里、小卡上写的。英文的“平均”长，写短的
+    var short: String { self == .average ? L("平均", of: "窄处") : name }
+    /// 一格里的哪个数。电池存的头一个数是最低的
+    func of(_ p: HistorySpan.Point, low isLow: Bool) -> Double { switch self { case .average: p.average; case .high: isLow ? p.other : p.value; case .low: isLow ? p.value : p.other } }
+    func of(_ s: HistorySpan) -> Double? { switch self { case .high: s.highest; case .average: s.average; case .low: s.lowest } }
 }
 
 /// 一段时间里的一样读数：读出来、裁好了，等着画
 struct Record {
-    let reading: Reading, period: Period, shape: Plan.Shape, since: Date?, now: Date
+    let reading: Reading, reach: Reach, shape: Plan.Shape, since: Date?, now: Date
+    /// 看一天的，横轴从 0 点画到 24 点，今天的画到现在
+    let axis: DateInterval?
     /// 每一格从哪开始，最后多一个结尾；每一格里最高的一刻，没有记录的是 nil
     let edges: [Date], points: [HistorySpan.Point?]
     let average: Double?, lowest: Double?, highest: Double?, hot: Double
     /// 冲得最高（电池是最低）的几次，从最高的说起
     let tops: [HistorySpan.Point]
-    var calendar = Calendar.current
+    /// 这一样从哪一刻开始有记录
+    let born: Date?
+    let calendar: Calendar
 
-    init(_ r: Reading, _ period: Period, _ plan: Plan, _ s: HistorySpan, tops: [HistorySpan.Point], now: Date, calendar: Calendar = .current) {
-        reading = r; self.period = period; shape = plan.shape; since = plan.since; self.now = now; self.calendar = calendar
+    init(_ r: Reading, _ reach: Reach, _ plan: Plan, _ s: HistorySpan, tops: [HistorySpan.Point], born: Date? = nil, now: Date, calendar: Calendar = .current) {
+        reading = r; self.reach = reach; shape = plan.shape; since = plan.since; axis = plan.axis; self.born = born; self.now = now; self.calendar = calendar
         let n = plan.skip(s.points.map { $0 != nil }, calendar: calendar); edges = Array(plan.edges.dropFirst(n)); points = Array(s.points.dropFirst(n))
         average = s.average; lowest = s.lowest; highest = s.highest; hot = s.hot; self.tops = tops
     }
 
+    // MARK: 哪一格
+
+    /// 这一刻在第几格。落在外面的是 nil
+    func cell(_ t: Date) -> Int? { guard let a = edges.first, let z = edges.last, t >= a, t < z else { return nil }; return edges.dropLast().lastIndex { $0 <= t } }
+    /// 从第几根柱点进去看哪一段。曲线点不进去
+    func aim(_ i: Int) -> Part? { shape.isLine ? nil : Part.aim(shape, edges[i], edges[i + 1], first: born, now: now, calendar: calendar) }
+
+    // MARK: 说法
+
+    /// 点进去看的那一段，标题里有年份，图上和单子里不再写；看的是一天，只写几点
+    private var place: When.Place { if case .part(let p) = reach { p.kind == .day ? .day : .inside } else { .outside } }
+    func day(_ t: Date) -> String { When.day(t, now: now, calendar: calendar, year: place == .outside) }
+    func moment(_ t: Date) -> String { When.moment(t, now: now, calendar: calendar, in: place) }
+    func brief(_ t: Date) -> String { When.brief(t, now: now, calendar: calendar, in: place) }
+    func till(_ a: Date, _ b: Date) -> String { When.till(a, b, now: now, calendar: calendar, in: place) }
+
     /// 柱底下写的字：从第几根起、管几根、写什么。写不写得下由画的那边量
     struct Name: Equatable { var from: Int, span: Int, text: String }
+    /// 柱少的时候写密一点：十来根的隔一根写一个。再多的，一天一根的一周写一个，一周一根的写月份；
+    /// 一月一根的写月份，比一年多出不少的只在一月写是哪年，五年以上的挤，省掉“年”字
     var names: [Name] {
         let n = points.count; func month(_ i: Int) -> Int { calendar.component(.month, from: edges[i]) }
+        func pick(_ keep: (Int) -> Bool, _ text: (Int) -> String) -> [Name] { (0..<n).filter(keep).map { Name(from: $0, span: 1, text: text($0)) } }
         switch shape {
-        case .line: return []
+        case .line, .hourly: return []
         case .hours:
             // 一天分成几根的，日子写在这几根的正中间
             var out: [Name] = []
-            for i in 0..<n { if let last = out.last, calendar.isDate(edges[last.from], inSameDayAs: edges[i]) { out[out.count - 1].span += 1 } else { out.append(Name(from: i, span: 1, text: When.day(edges[i], now: now, calendar: calendar))) } }
+            for i in 0..<n { if let last = out.last, calendar.isDate(edges[last.from], inSameDayAs: edges[i]) { out[out.count - 1].span += 1 } else { out.append(Name(from: i, span: 1, text: day(edges[i]))) } }
             return out
-        case .days: return (0..<n).filter { (n - 1 - $0) % 7 == 0 }.map { Name(from: $0, span: 1, text: When.day(edges[$0], now: now, calendar: calendar)) }
-        case .weeks: return (1..<n).filter { $0 < n - 4 && month($0) != month($0 - 1) }.map { Name(from: $0, span: 1, text: When.month(edges[$0], calendar: calendar)) } + [Name(from: n - 1, span: 1, text: L("本周"))]
-        // 哪年从哪儿起
-        case .months: return (0..<n - 1).filter { month($0) == 1 }.map { Name(from: $0, span: 1, text: When.year(edges[$0], calendar: calendar)) } + [Name(from: n - 1, span: 1, text: L("本月"))]
+        // 点进去看的那个月从头一天数起
+        case .days: return pick({ n <= 16 ? (n - 1 - $0) % 2 == 0 : place == .outside ? (n - 1 - $0) % 7 == 0 : $0 % 7 == 0 }) { day(edges[$0]) }
+        case .weeks:
+            let near = pick({ n <= 14 ? (n - 1 - $0) % 2 == 0 && $0 < n - 1 : $0 > 0 && $0 < n - 4 && month($0) != month($0 - 1) }) { n <= 14 ? day(edges[$0]) : When.month(edges[$0], calendar: calendar) }
+            return near + [Name(from: n - 1, span: 1, text: L("本周"))]
+        case .months:
+            if n <= 14 { return pick({ _ in true }) { $0 == n - 1 ? L("本月") : When.month(edges[$0], calendar: calendar) } }
+            return pick({ month($0) == 1 }) { When.year(edges[$0], short: n > 60, calendar: calendar) }
         }
     }
     /// 没有记录的几段：挨着的几格说成一段
@@ -326,29 +270,23 @@ struct Record {
     }
     /// 几格连着是从几点到几点，或者从哪天到哪天
     func time(_ r: Range<Int>) -> String {
-        let a = edges[r.lowerBound], b = edges[r.upperBound]
-        if case .hours = shape { return When.till(a, b, now: now, calendar: calendar) }
-        let z = min(b.addingTimeInterval(-60), now); return calendar.isDate(a, inSameDayAs: z) ? When.day(a, now: now, calendar: calendar) : When.till(When.day(a, now: now, calendar: calendar), When.day(z, now: now, calendar: calendar))
+        let a = edges[r.lowerBound], b = edges[r.upperBound]; if case .hours = shape { return till(a, b) }
+        let z = min(b.addingTimeInterval(-60), now); return calendar.isDate(a, inSameDayAs: z) ? day(a) : When.till(day(a), day(z))
     }
     /// 停在一根柱上，下面多写的那句：4 小时平均 61°，最低 48°
-    func rest(_ i: Int, lowest: Double?, highest: Double?) -> String {
-        guard let p = points[i] else { return "" }; let isLast = i == points.count - 1, mean = reading.style.show(p.average).text
+    func rest(_ i: Int) -> String {
+        guard let p = points[i] else { return "" }; let a = edges[i], b = edges[i + 1], isOpen = b > now, mean = reading.style.show(p.average).text, other = reading.style.show(p.other).text
         let first = switch shape {
-        case .line: ""
-        case .hours(let n): isLast ? L("%@ 至今平均 %@", Format.clock(edges[i], calendar: calendar), mean) : L("%d 小时平均 %@", n, mean)
-        case .days: isLast ? L("今天平均 %@", mean) : L("当天平均 %@", mean)
+        case .line, .hourly: ""
+        case .hours(let n):
+            isOpen ? L("%@ 至今平均 %@", Format.clock(a, calendar: calendar), mean)
+                // 头一格从中间开始的
+                : b.timeIntervalSince(a) < Double(n) * 3600 ? L("%@ 至 %@平均 %@", Format.clock(a, calendar: calendar), When.ending(b, calendar), mean) : L("%d 小时平均 %@", n, mean)
+        case .days: isOpen ? L("今天平均 %@", mean) : L("当天平均 %@", mean)
         case .weeks: L("当周平均 %@", mean)
         case .months: L("当月平均 %@", mean)
         }
-        let other = reading.isLow ? highest.map { String(format: L("最高 %@", of: "句中"), reading.style.show($0).text) } : lowest.map { String(format: L("最低 %@", of: "句中"), reading.style.show($0).text) }
-        return [first, other].compactMap(\.self).joined(separator: L("，"))
-    }
-}
-
-private extension Calendar {
-    /// 这一天零点过几分钟的那一刻。改夏令时跳过去的钟点，给后面最近的一刻；有的时区系统会给到第二天去（一次跳两小时、半小时的那种），那就当没有
-    func time(_ minutes: Int, of day: Date) -> Date? {
-        minutes == 0 ? day : date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day).flatMap { isDate($0, inSameDayAs: day) ? $0 : nil }
+        return first + L("，") + String(format: reading.isLow ? L("最高 %@", of: "句中") : L("最低 %@", of: "句中"), other)
     }
 }
 
@@ -362,12 +300,15 @@ enum Curve {
     /// 空档超过这么多秒，而且画出来有这么宽，才算断；不然直接连过去，免得扎下去一根刺
     static let brief = 180.0, thin: CGFloat = 8
 
-    /// 从左到右分成几段，两段中间没有记录。每段里几点宽取最高的一个（电池取最低），真实的最高一定留着；头尾用真的
-    static func runs(_ all: [HistorySpan.Point], from: Date, scale k: CGFloat, low: Bool) -> [[Spot]] {
+    /// 从 1970 年起的第几个钟点
+    static func hour(_ t: Date) -> Int { Int((t.timeIntervalSince1970 / 3600).rounded(.down)) }
+    /// 从左到右分成几段，两段中间没有记录。每段里几点宽取最高的一个（电池取最低），真实的最高一定留着；头尾用真的。
+    /// 一小时一个点的，挨着的两个小时都有才连着
+    static func runs(_ all: [HistorySpan.Point], from: Date, scale k: CGFloat, low: Bool, hourly: Bool = false) -> [[Spot]] {
         var runs: [[Spot]] = []
         for p in all {
             let s = Spot(x: CGFloat(p.time.timeIntervalSince(from)) * k, point: p)
-            if let last = runs.last?.last, p.time.timeIntervalSince(last.point.time) <= brief || s.x - last.x < thin { runs[runs.count - 1].append(s) } else { runs.append([s]) }
+            if let last = runs.last?.last, hourly ? hour(p.time) - hour(last.point.time) <= 1 : p.time.timeIntervalSince(last.point.time) <= brief || s.x - last.x < thin { runs[runs.count - 1].append(s) } else { runs.append([s]) }
         }
         return runs.map { run in
             var out: [Spot] = [], cell = -1
@@ -382,10 +323,10 @@ enum Curve {
     }
 
     /// 横轴上的时刻，落在整点上，隔得放得下。头一个写带日子的开始时刻，末一个写“现在”，挨着它们的不写；换了一天的带上日子。
-    /// wide 量一段字有多宽
-    static func ticks(from a: Date, to b: Date, width w: CGFloat, now: Date, calendar c: Calendar = .current, wide: (String) -> CGFloat) -> [(x: CGFloat, text: String)] {
-        let k = w / CGFloat(max(60, b.timeIntervalSince(a))), step = [5, 10, 15, 30, 60, 120, 180, 240, 360, 720].first { CGFloat($0) * 60 * k >= 84 } ?? 1440, end = w - wide(L("现在")) - 16
-        var out: [(x: CGFloat, text: String)] = [], edge = wide(When.moment(a, now: now, calendar: c)) + 16, day = c.startOfDay(for: a), was = day, last = a
+    /// wide 量一段字有多宽。whole 是看一整天的：两头是 0:00 和 24:00（今天是“现在”），中间不带日子
+    static func ticks(from a: Date, to b: Date, width w: CGFloat, whole: Bool = false, now: Date, calendar c: Calendar = .current, wide: (String) -> CGFloat) -> [(x: CGFloat, text: String)] {
+        let k = w / CGFloat(max(60, b.timeIntervalSince(a))), step = [5, 10, 15, 30, 60, 120, 180, 240, 360, 720].first { CGFloat($0) * 60 * k >= 84 } ?? 1440, end = w - wide(whole && b < now ? "24:00" : L("现在")) - 16
+        var out: [(x: CGFloat, text: String)] = [], edge = wide(whole ? Format.clock(a, calendar: c) : When.moment(a, now: now, calendar: c)) + 16, day = c.startOfDay(for: a), was = day, last = a
         while day <= b {
             for m in stride(from: 0, to: 1440, by: step) {
                 guard let t = c.time(m, of: day), t > last, t < b else { continue }; last = t
@@ -398,35 +339,45 @@ enum Curve {
     }
 }
 
-/// 收成最多 n 段，每段取最高的（电池取最低），小卡上的曲线用。从头一条有记录的画起；一直没有记录到现在的，末尾落到底
-func thin(_ v: [Double?], _ n: Int, low: Bool) -> [Double?] {
-    let v = Array(v.drop { $0 == nil }); guard !v.isEmpty else { return [0, 0] }; let n = min(n, v.count)
-    var out = (0..<n).map { i in let part = v[(i * v.count / n)..<((i + 1) * v.count / n)].compactMap(\.self); return low ? part.min() : part.max() }
-    if out.last! == nil { out[n - 1] = 0 }; return out.count == 1 ? out + out : out
+/// 小卡上的曲线：收成最多 n 格，每格取最高、平均还是最低，照小卡上写的那个。没有记录的格是 nil，画的时候贴着底边
+func thin(_ v: [HistorySpan.Point?], _ n: Int, _ stat: Stat, low: Bool) -> [Double?] {
+    guard !v.isEmpty else { return [] }; let n = min(n, v.count)
+    let out = (0..<n).map { i -> Double? in
+        let part = v[(i * v.count / n)..<((i + 1) * v.count / n)].compactMap { $0.map { stat.of($0, low: low) } }
+        return switch stat { case .high: part.max(); case .low: part.min(); case .average: part.isEmpty ? nil : part.reduce(0, +) / Double(part.count) }
+    }
+    return n == 1 ? out + out : out
 }
 
 // MARK: 时刻怎么说
 
+/// 哪天、哪一刻。今年的不写年份，去年和更早的写：2025年7月28日。昨天就写昨天，过了年也一样
 enum When {
+    /// 写在哪儿：照规矩写年份的地方；点进去看的某月、某周里，标题上有年份了；点进去看的某天里，只写几点
+    enum Place { case outside, inside, day }
     /// 中文里日子紧着写：12月20日。系统和别处的写法中间隔开一点，图上挤，照定稿不隔
     private static func tight(_ s: String) -> String { Tongue.isChinese ? s.replacing(" ", with: "") : s }
-    static func month(_ t: Date, calendar c: Calendar = .current) -> String { tight(Format.date(t, "MMM", calendar: c)) }
-    static func year(_ t: Date, calendar c: Calendar = .current) -> String { tight(Format.date(t, "y", calendar: c)) }
-    /// 今天、昨天、12月20日。一年多以前的带上是哪年
-    static func day(_ t: Date, now: Date, calendar c: Calendar = .current) -> String {
-        c.isDate(t, inSameDayAs: now) ? L("今天") : c.date(byAdding: .day, value: -1, to: now).map { c.isDate(t, inSameDayAs: $0) } == true ? L("昨天") : tight(Format.date(t, now.timeIntervalSince(t) > 366 * 86_400 ? "yMMMd" : "MMMd", calendar: c))
-    }
-    /// 从哪天算起的流量。一年多以前的写到哪年哪月：右边那一栏名字只有 124 宽，再写上几号就截掉了
-    static func since(_ t: Date, now: Date) -> String { now.timeIntervalSince(t) > 366 * 86_400 ? Format.date(t, "yMMM") : Format.date(t) }
+    static func date(_ t: Date, calendar c: Calendar = .current, year: Bool) -> String { tight(Format.date(t, year ? "yMMMd" : "MMMd", calendar: c)) }
+    static func month(_ t: Date, calendar c: Calendar = .current, year: Bool = false) -> String { tight(Format.date(t, year ? "yMMM" : "MMM", calendar: c)) }
+    static func year(_ t: Date, short: Bool = false, calendar c: Calendar = .current) -> String { short ? String(c.component(.year, from: t)) : tight(Format.date(t, "y", calendar: c)) }
+    private static func isOld(_ t: Date, _ now: Date, _ c: Calendar) -> Bool { c.component(.year, from: t) < c.component(.year, from: now) }
+    /// 不是今天、昨天，可以写成几月几号的
+    private static func near(_ t: Date, _ now: Date, _ c: Calendar) -> String? { c.isDate(t, inSameDayAs: now) ? L("今天") : c.date(byAdding: .day, value: -1, to: now).map { c.isDate(t, inSameDayAs: $0) } == true ? L("昨天") : nil }
+    /// 今天、昨天、12月20日、2025年12月20日。year 传 false 都不写年份
+    static func day(_ t: Date, now: Date, calendar c: Calendar = .current, year: Bool = true) -> String { near(t, now, c) ?? date(t, calendar: c, year: year && isOld(t, now, c)) }
+    /// 从哪天算起的流量。去年和更早的写到哪年哪月：右边那一栏名字只有 124 宽，再写上几号就截掉了
+    static func since(_ t: Date, now: Date, calendar c: Calendar = .current) -> String { Format.date(t, isOld(t, now, c) ? "yMMM" : "MMMd", calendar: c) }
     /// 今天 15:26
-    static func moment(_ t: Date, now: Date, calendar c: Calendar = .current) -> String { day(t, now: now, calendar: c) + " " + Format.clock(t, calendar: c) }
-    /// 地方窄的用这个：一年多以前的只写到哪天，不写几点。带上年份再写几点，后面的软件名就只剩一个字母了
-    static func brief(_ t: Date, now: Date, calendar c: Calendar = .current) -> String { now.timeIntervalSince(t) > 366 * 86_400 ? day(t, now: now, calendar: c) : moment(t, now: now, calendar: c) }
-    /// 从哪到哪：今天 8:00 到 12:00，昨天 20:00 到今天 4:00，今天 16:00 至今。同一天的日子只写一次，正好到半夜写 24:00
-    static func till(_ a: Date, _ b: Date, now: Date, calendar c: Calendar = .current) -> String {
-        if b > now { return till(moment(a, now: now, calendar: c), L("现在")) }
-        let isMidnight = c.startOfDay(for: b) == b, z = isMidnight ? b.addingTimeInterval(-60) : b, clock = isMidnight ? "24:00" : Format.clock(b, calendar: c)
-        return till(moment(a, now: now, calendar: c), c.isDate(a, inSameDayAs: z) ? clock : day(z, now: now, calendar: c) + " " + clock)
+    static func moment(_ t: Date, now: Date, calendar c: Calendar = .current, in p: Place = .outside) -> String { (p == .day ? "" : day(t, now: now, calendar: c, year: p == .outside) + " ") + Format.clock(t, calendar: c) }
+    /// 地方窄的用这个：写了哪年的就只写到哪天，不写几点。再写几点，后面的软件名就只剩一个字母了
+    static func brief(_ t: Date, now: Date, calendar c: Calendar = .current, in p: Place = .outside) -> String { p == .outside && near(t, now, c) == nil && isOld(t, now, c) ? day(t, now: now, calendar: c) : moment(t, now: now, calendar: c, in: p) }
+    /// 到几点为止。正好到半夜写 24:00
+    static func ending(_ b: Date, _ c: Calendar) -> String { c.startOfDay(for: b) == b ? "24:00" : Format.clock(b, calendar: c) }
+    /// 从哪到哪：今天 8:00 到 12:00，昨天 20:00 到今天 4:00，今天 16:00 至今。同一天的日子只写一次
+    static func till(_ a: Date, _ b: Date, now: Date, calendar c: Calendar = .current, in p: Place = .outside) -> String {
+        if b > now { return till(moment(a, now: now, calendar: c, in: p), L("现在")) }
+        let z = c.startOfDay(for: b) == b ? b.addingTimeInterval(-60) : b
+        return till(moment(a, now: now, calendar: c, in: p), p == .day || c.isDate(a, inSameDayAs: z) ? ending(b, c) : day(z, now: now, calendar: c, year: p == .outside) + " " + ending(b, c))
     }
     static func till(_ a: String, _ b: String) -> String { b == L("现在") ? L("%@ 至今", a) : b == L("今天") ? L("%@ 至今天", a) : L("%@ 到%@", a, Tongue.isChinese && b.first?.isNumber == true ? " " + b : b) }
     /// 一共多久，拆成数和单位：1 小时 25 分、29 分钟。不到一分钟的写 <1 分钟，写成 0 就像没有过

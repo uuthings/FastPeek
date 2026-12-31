@@ -147,7 +147,7 @@ public final class WindowController: NSObject, NSWindowDelegate {
     public func windowDidChangeOcclusionState(_ n: Notification) { if window.occlusionState.contains(.visible) { wasSeen = true }; tick() }
     public func windowDidChangeScreen(_ n: Notification) { fit() }
     public func windowWillClose(_ n: Notification) {
-        drop(); feed.need([], for: self); wasSeen = false; nav = nil; root = nil; window.contentView = nil; history = nil; onClose?()
+        drop(); feed.need([], for: self); wasSeen = false; nav = nil; root = nil; window.contentView = nil; history = nil; HistoryPane.forget(); onClose?()
     }
 }
 

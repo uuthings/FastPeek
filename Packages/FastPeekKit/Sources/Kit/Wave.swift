@@ -3,7 +3,7 @@ import Core
 
 /// 曲线：经过每个点、不冲过最高最低的圆滑线，底下一片从上往下淡没。
 /// 没有记录的（nil）当零画，线不断：直直落到底，贴着底边走，有记录了再直直上去，那一段一直是平时的颜色。空档窄到几个像素的直接连过去，免得扎下去一根刺。
-/// 头一个有数的以前、最后一个有数的以后什么都不画。
+/// 头一个有数的以前、最后一个有数的以后什么都不画，要画到头的用 head、tail 说明。
 /// cuts 是过线换颜色，线和底下那片一起换：高了才要紧的，从线那儿起往上换；低了才要紧的（.juice，电量），哪一段低就把那一段整个换掉。
 /// dot 在最后一个点画圆点，会在右边让出位置。
 public final class Wave: Box {
@@ -26,8 +26,10 @@ public final class Wave: Box {
     public func y(_ v: Double) -> CGFloat { height(min(max(v, low), high)) }
     private func height(_ v: Double) -> CGFloat { let top = max(line / 2, dot); return top + (bounds.height - Self.foot - top) * CGFloat((high - v) / (high - low)) }
 
+    /// 头一个点离左边、最后一个点离右边还有一截的，那一截怎么画：不画；没有记录，和中间的空档一样贴着底边；差一点点没到头，平着接过去
+    public enum Rim { case none, foot, flat }
     /// v 隔得一样宽。at 给了就照它摆：每个点在从左数几成的地方，从小到大
-    public func set(_ v: [Double?], at: [Double]? = nil, min lo: Double, max hi: Double) {
+    public func set(_ v: [Double?], at: [Double]? = nil, min lo: Double, max hi: Double, head: Rim = .none, tail: Rim = .none) {
         low = lo; high = max(hi, lo + 1e-9)
         let step = 1 / Double(max(1, v.count - 1)); var runs: [[Spot]] = [], was = -1
         for (i, q) in v.enumerated() {
@@ -36,11 +38,16 @@ public final class Wave: Box {
             if let last = runs.last?.last, i - was == 1 || p.at.x - last.at.x < Self.thin { if p.at.x - last.at.x < 0.01 { runs[runs.count - 1].removeLast() }; runs[runs.count - 1].append(p) } else { runs.append([p]) }
             was = i
         }
-        end?.isHidden = runs.isEmpty; guard let a = runs.first?.first, let b = runs.last?.last else { return dress([], CGMutablePath(), CGMutablePath()) }
+        let foot = bounds.height - Self.foot, wide = x(1); end?.isHidden = runs.isEmpty
+        guard let a = runs.first?.first, let b = runs.last?.last else {
+            // 一处有数的都没有
+            let path = CGMutablePath(), area = CGMutablePath(); guard head == .foot || tail == .foot else { return dress([], path, area) }
+            path.move(to: CGPoint(x: 0, y: foot)); path.addLine(to: CGPoint(x: wide, y: foot)); area.addRect(CGRect(x: 0, y: foot, width: wide, height: Self.foot)); return dress([(-Coat.room, bounds.width + Coat.room, .normal)], path, area)
+        }
         if let end { end.position = b.at; end.fillColor = ink.fill(cuts?.level(b.value) ?? .normal, tint) }
-        let path = Self.chain(runs.map { $0.map(\.at) }, foot: bounds.height - Self.foot), area = path.mutableCopy()!
-        area.addLine(to: CGPoint(x: b.at.x, y: bounds.height)); area.addLine(to: CGPoint(x: a.at.x, y: bounds.height)); area.closeSubpath()
-        dress(cuts.map { $0.isLow ? spans(runs, $0) : [(-Coat.room, bounds.width + Coat.room, .normal)] } ?? [(-Coat.room, bounds.width + Coat.room, .normal)], path, area)
+        let path = Self.chain(runs.map { $0.map(\.at) }, foot: foot, head: head, tail: tail, to: wide), area = path.mutableCopy()!
+        area.addLine(to: CGPoint(x: tail == .none ? b.at.x : wide, y: bounds.height)); area.addLine(to: CGPoint(x: head == .none ? a.at.x : 0, y: bounds.height)); area.closeSubpath()
+        dress(cuts.map { $0.isLow ? spans(runs, $0, head: head == .foot, tail: tail == .foot) : [(-Coat.room, bounds.width + Coat.room, .normal)] } ?? [(-Coat.room, bounds.width + Coat.room, .normal)], path, area)
     }
 
     // MARK: 线
@@ -57,17 +64,24 @@ public final class Wave: Box {
         t[0] = (3 * d[0] - t[1]) / 2; t[n - 1] = (3 * d[n - 2] - t[n - 2]) / 2
         for i in 0..<n - 1 { let h = (p[i + 1].x - p[i].x) / 3; path.addCurve(to: p[i + 1], control1: CGPoint(x: p[i].x + h, y: p[i].y + h * t[i]), control2: CGPoint(x: p[i + 1].x - h, y: p[i + 1].y - h * t[i + 1])) }
     }
-    /// 几段接成一条。中间没有记录的那一截直直落到底，拐角抹圆，贴着底边走，再直直上去
-    static func chain(_ runs: [[CGPoint]], foot: CGFloat) -> CGMutablePath {
+    /// 几段接成一条。中间没有记录的那一截直直落到底，拐角抹圆，贴着底边走，再直直上去。wide 是右边画到哪
+    static func chain(_ runs: [[CGPoint]], foot: CGFloat, head: Rim = .none, tail: Rim = .none, to wide: CGFloat = 0) -> CGMutablePath {
         let path = CGMutablePath(); var was: CGPoint?
+        func bend(_ d: CGFloat, _ p: CGPoint) -> CGFloat { max(0, min(4, d / 2, foot - p.y)) }
         for r in runs {
             let b = r[0]; defer { was = r.last }
             if let a = was {
                 let q = max(0, min(4, (b.x - a.x) / 2, foot - a.y, foot - b.y))
                 path.addLine(to: CGPoint(x: a.x, y: foot - q)); path.addQuadCurve(to: CGPoint(x: a.x + q, y: foot), control: CGPoint(x: a.x, y: foot))
                 path.addLine(to: CGPoint(x: b.x - q, y: foot)); path.addQuadCurve(to: CGPoint(x: b.x, y: foot - q), control: CGPoint(x: b.x, y: foot)); path.addLine(to: b)
-            } else { path.move(to: b) }
+            } else if head == .foot {
+                let q = bend(b.x, b); path.move(to: CGPoint(x: 0, y: foot)); path.addLine(to: CGPoint(x: b.x - q, y: foot)); path.addQuadCurve(to: CGPoint(x: b.x, y: foot - q), control: CGPoint(x: b.x, y: foot)); path.addLine(to: b)
+            } else if head == .flat, b.x > 0 { path.move(to: CGPoint(x: 0, y: b.y)); path.addLine(to: b) } else { path.move(to: b) }
             smooth(r, path)
+        }
+        if let a = was, wide > a.x {
+            if tail == .flat { path.addLine(to: CGPoint(x: wide, y: a.y)) }
+            if tail == .foot { let q = bend(wide - a.x, a); path.addLine(to: CGPoint(x: a.x, y: foot - q)); path.addQuadCurve(to: CGPoint(x: a.x + q, y: foot), control: CGPoint(x: a.x, y: foot)); path.addLine(to: CGPoint(x: wide, y: foot)) }
         }
         return path
     }
@@ -75,14 +89,14 @@ public final class Wave: Box {
     // MARK: 颜色
 
     /// 低了才要紧的，从左到右一段段各是第几级。两个点不一样时从正中间换；没有记录的那截是平时的
-    private func spans(_ runs: [[Spot]], _ cuts: Lines) -> [(CGFloat, CGFloat, Level)] {
+    private func spans(_ runs: [[Spot]], _ cuts: Lines, head: Bool, tail: Bool) -> [(CGFloat, CGFloat, Level)] {
         var out: [(from: CGFloat, to: CGFloat, level: Level)] = []
         func go(_ to: CGFloat, _ l: Level) { let from = out.last?.to ?? -Coat.room; if out.last?.level == l { out[out.count - 1].to = to } else if to > from { out.append((from, to, l)) } }
         for (k, r) in runs.enumerated() {
-            if k > 0 { go(r[0].at.x - 1, .normal) }
+            if k > 0 || head { go(r[0].at.x - 1, .normal) }
             for (i, p) in r.enumerated() { go(i + 1 < r.count ? ((p.at.x + r[i + 1].at.x) / 2).rounded() : p.at.x + 1, cuts.level(p.value)) }
         }
-        out[out.count - 1].to = bounds.width + Coat.room; return out
+        if tail { go(bounds.width + Coat.room, .normal) }; out[out.count - 1].to = bounds.width + Coat.room; return out
     }
     /// 一段一件。高了才要紧的只有一件，颜色从上往下换
     private func dress(_ parts: [(from: CGFloat, to: CGFloat, level: Level)], _ path: CGPath, _ area: CGPath) {

@@ -499,7 +499,6 @@
 
 /* 大窗口：历史 */
 "1 小时" = "1 hour";
-"24 小时" = "24 hours";
 "7 天" = "7 days";
 "30 天" = "30 days";
 "1 年" = "1 year";
@@ -523,6 +522,30 @@
 "三次" = "3 moments";
 "所选时刻" = "Selected moment";
 "没有记录" = "No records";
+"6 小时｜窄处" = "6 hr";
+"24 小时｜窄处" = "24 hr";
+"最近｜自定义" = "Last";
+"单位" = "Unit";
+"天｜一个字" = "d";
+"时｜一个字" = "h";
+"分｜一个字" = "m";
+"1 天" = "1 day";
+"1 分钟" = "1 minute";
+"%d 天｜多长一段" = "%d days";
+"%d 小时｜多长一段" = "%d hours";
+"%d 分钟｜多长一段" = "%d minutes";
+"最长 %@" = "Up to %@";
+"已改为 %@，与保留时间一致" = "Set to %@, as long as history is kept";
+"近 %@最高" = "Highest in %@";
+"近 %@最低" = "Lowest in %@";
+"每小时一个点，取最高值" = "Each point: hourly high";
+"每小时一个点，取最低值" = "Each point: hourly low";
+"%@ 至 %@平均 %@" = "Average from %1$@ to %2$@: %3$@";
+"卡片数值" = "Value on cards";
+"平均｜窄处" = "Avg";
+"返回" = "Back";
+"查看%@" = "Show %@";
+"%@时间" = "%@ time";
 
 /* 大窗口：进程 */
 "名称" = "Name";
@@ -1259,6 +1282,10 @@
 "未允许" = "Not allowed yet";
 "已开启" = "On";
 "已删除“%@”" = "“%@” deleted";
+"预览提醒" = "Preview";
+"依次通过灵动岛、吸附球、菜单栏图标提醒，均不可见时发送系统通知" = "Shown on the island, the bubble, or the menu bar icon. Sent as a notification if none is visible";
+"灵动岛、吸附球和菜单栏图标均不可见时使用" = "Used when the island, bubble, and menu bar icon are all hidden";
+"灵动岛、吸附球和菜单栏图标均不可见，请允许系统通知" = "The island, bubble, and menu bar icon are all hidden. Allow notifications to get alerts";
 
 /* 世界时钟 */
 "未添加城市" = "No cities yet";
@@ -1282,10 +1309,6 @@
 "整机 %@" = "system %@";
 "最热的核的温度" = "Hottest core temperature";
 "本次" = "This run";
-"预览提醒" = "Preview";
-"依次通过灵动岛、吸附球、菜单栏图标提醒，均不可见时发送系统通知" = "Shown on the island, the bubble, or the menu bar icon. Sent as a notification if none is visible";
-"灵动岛、吸附球和菜单栏图标均不可见时使用" = "Used when the island, bubble, and menu bar icon are all hidden";
-"灵动岛、吸附球和菜单栏图标均不可见，请允许系统通知" = "The island, bubble, and menu bar icon are all hidden. Allow notifications to get alerts";
 "最近一次，%@" = "Latest, %@";
 "最高功耗" = "Max power";
 "对比 %@" = "vs %@";
@@ -1420,8 +1443,6 @@
 "每分钟转数" = "Turns per minute";
 
 /* 历史：看多长一段 */
-"近一年最高" = "Highest in a year";
-"近一年最低" = "Lowest in a year";
 "每天一柱，取最高值" = "Each bar: daily high";
 "每天一柱，取最低值" = "Each bar: daily low";
 "每周一柱，取最高值" = "Each bar: weekly high";
@@ -1448,14 +1469,6 @@
 "每分钟记录一次，一两分钟后显示曲线" = "Saved every minute. A chart appears in a minute or two";
 "每 %d 小时一柱，取最低值" = "Each bar: %d-hour low";
 "每 %d 小时一柱，取最高值" = "Each bar: %d-hour high";
-"近 1 小时最低" = "Lowest in the past hour";
-"近 1 小时最高" = "Highest in the past hour";
-"近 24 小时最低" = "Lowest in 24 hours";
-"近 24 小时最高" = "Highest in 24 hours";
-"近 7 天最低" = "Lowest in 7 days";
-"近 7 天最高" = "Highest in 7 days";
-"近 30 天最低" = "Lowest in 30 days";
-"近 30 天最高" = "Highest in 30 days";
 
 /* 历史：右边那一栏 */
 "选择读数后显示曲线" = "Click one to chart it";
@@ -1520,17 +1533,14 @@
 "分开设" = "By Type";
 "默认跟随" = "Default";
 "3 个月" = "3 months";
-"永不清除" = "Forever";
 "自定义天数" = "Custom";
 "到期后自动删除" = "Older data is deleted automatically";
-"不自动删除，每年约增加 31 MB" = "Nothing is deleted. Grows about 31 MB a year";
 "%@保留时间已改为 %d 天" = "Saved: %2$d-day history for %1$@";
 "保留时间改为 %d 天" = "Keep only a %d-day history";
 "%@保留时间改为 %d 天" = "%1$@: keep only a %2$d-day history";
 "将立即删除%@以前的记录，无法恢复。" = "Anything before %@ will be deleted right away. This can’t be undone.";
 "将立即删除%@以前的记录，无法恢复。单独设置的项目不受影响。" = "Anything before %@ will be deleted right away. This can’t be undone. Types set separately aren’t affected.";
 "删除旧记录" = "Delete Older";
-"去年 %@" = "%@ last year";
 "已全部删除，从现在重新记录" = "All deleted. Recording starts again now";
 "选择要删除的数据" = "Choose what to delete";
 "未选择的数据和设置不受影响。" = "Unselected data and settings aren’t affected.";
@@ -1547,6 +1557,8 @@
 "导入" = "Import";
 "恢复默认" = "Reset";
 "软件排名" = "App Ranking";
+"一直保留" = "Forever";
+"不自动删除，每年约增加 7 MB" = "Nothing is deleted. Grows about 7 MB a year";
 
 /* 关于 */
 "关于" = "About";
@@ -1576,7 +1588,6 @@
 "查看｜关于" = "View";
 
 /* 历史 */
-"全部｜多长一段" = "All";
 "已删除，从现在重新记录，一两分钟后显示曲线" = "Deleted. Recording starts again now, and a chart appears in a minute or two";
 "有记录后显示" = "Listed here once there’s a chart";
 "当时的排名已删除" = "Rankings for that time were deleted";
@@ -1593,9 +1604,6 @@
 /* 提醒、世界时钟 */
 "删除%@" = "Delete %@";
 "已删除%@" = "%@ deleted";
-
-/* 历史页标题旁边那句，要并进 App/Shared/en.lproj/Localizable.strings 的（window，12-29 主时区） */
-"按%@时间" = "%@ time";
 
 /* 通用：主时区 */
 "主时区" = "Home time zone";

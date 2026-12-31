@@ -2,10 +2,10 @@ import Foundation
 
 /// 一段时间里的一项读数
 public struct HistorySpan: Sendable {
-    /// 最高（电池是最低）的一刻，和它所在那一格的平均
+    /// 最高（电池是最低）的一刻，和它所在那一格的平均、另一头：看最高的是那一格的最低，电池是最高
     public struct Point: Sendable, Equatable {
-        public var time: Date, value: Double, average: Double
-        public init(time: Date, value: Double, average: Double) { self.time = time; self.value = value; self.average = average }
+        public var time: Date, value: Double, average: Double, other: Double
+        public init(time: Date, value: Double, average: Double, other: Double? = nil) { self.time = time; self.value = value; self.average = average; self.other = other ?? value }
     }
     /// 从左到右每格一个。没有记录的格是 nil，画面上要断开
     public var points: [Point?] = []
@@ -121,30 +121,46 @@ public extension History {
     }
 
     /// 把一段时间分成几格，几项一起读。edges 是每一格从哪开始，最后再加一个结尾。
-    /// 每格都保住最高（越低越要紧的是最低）的那一刻，格子再粗也不会漏掉冲高。一格不到一小时的读分钟表，再长的读小时表
-    func read(_ metrics: [Metric], _ edges: [Date]) -> [HistorySpan] {
+    /// 每格都保住最高（越低越要紧的是最低）的那一刻，格子再粗也不会漏掉冲高。一格不到一小时的读分钟表，再长的读小时表；
+    /// 头一格可能不满，看它的宽窄说不准的，用 hourly 写明
+    func read(_ metrics: [Metric], _ edges: [Date], hourly: Bool? = nil) -> [HistorySpan] {
         ready()
-        struct Sum { var v = -Double.infinity, t = 0, sum = 0.0, secs = 0.0 }
-        let n = edges.count - 1, cut = edges.map(Self.minute), hourly = Self.isHourly(edges[1].timeIntervalSince(edges[0])), unit = hourly ? 60 : 1
+        struct Sum { var v = -Double.infinity, t = 0, other = Double.infinity, sum = 0.0, secs = 0.0 }        // v 和 other 都翻成“越大越要紧”
+        let n = edges.count - 1, cut = edges.map(Self.minute)
         let at = metrics.map { (i: columns[$0] ?? -1, sign: Self.wantsLowest($0) ? -1.0 : 1, k: HistoryScale.of($0)) }
-        var grid = metrics.map { _ in [Sum](repeating: Sum(), count: n) }, ends = metrics.map { _ in (lo: Double.infinity, hi: -Double.infinity) }, hot = 0.0, i = 0
-        file?.run("SELECT t, lo, av, hi, secs, hot\(hourly ? ", at" : "") FROM \(hourly ? "hour" : "minute") WHERE t BETWEEN ? AND ? ORDER BY t", [.int(cut[0] / unit), .int((cut[n] - 1) / unit)]) { r in
-            let t = r.int(0) * unit, lo = r.bytes(1), av = r.bytes(2), hi = r.bytes(3), secs = Double(r.int(4)), when = hourly ? r.bytes(6) : nil
-            while i < n - 1, t >= cut[i + 1] { i += 1 }
-            hot += Double(r.int(5))
-            for (k, m) in at.enumerated() where m.i >= 0 {
-                guard let a = av.number(m.i), let l = lo.number(m.i), let h = hi.number(m.i) else { continue }
-                ends[k].lo = min(ends[k].lo, l); ends[k].hi = max(ends[k].hi, h)
-                grid[k][i].sum += a * secs; grid[k][i].secs += secs
-                // 有的时区差半小时，一天从某个小时的中间开始：最高的那一刻落在哪天就算哪天的
-                let time = t + (when.map { m.i < $0.count ? Int($0[m.i]) : 0 } ?? 0), j = i < n - 1 && time >= cut[i + 1] ? i + 1 : i, v = m.sign > 0 ? h : -l
-                if v >= grid[k][j].v { grid[k][j].v = v; grid[k][j].t = time }
+        var grid = metrics.map { _ in [Sum](repeating: Sum(), count: n) }, hot = 0.0, i = 0
+        /// 从这一分钟到那一分钟以前。照先后叫
+        func add(_ hourly: Bool, _ from: Int, _ to: Int) {
+            guard from < to else { return }; let unit = hourly ? 60 : 1
+            file?.run("SELECT t, lo, av, hi, secs, hot\(hourly ? ", at" : "") FROM \(hourly ? "hour" : "minute") WHERE t BETWEEN ? AND ? ORDER BY t", [.int(from / unit), .int((to - 1) / unit)]) { r in
+                let t = r.int(0) * unit, lo = r.bytes(1), av = r.bytes(2), hi = r.bytes(3), secs = Double(r.int(4)), when = hourly ? r.bytes(6) : nil
+                while i < n - 1, t >= cut[i + 1] { i += 1 }
+                hot += Double(r.int(5))
+                for (k, m) in at.enumerated() where m.i >= 0 {
+                    guard let a = av.number(m.i), let l = lo.number(m.i), let h = hi.number(m.i) else { continue }
+                    if grid[k][i].secs == 0, grid[k][i].v == -.infinity { grid[k][i].t = max(t, cut[i]) }
+                    grid[k][i].sum += a * secs; grid[k][i].secs += secs; grid[k][i].other = min(grid[k][i].other, m.sign > 0 ? l : -h)
+                    // 有的时区差半小时，一天从某个小时的中间开始：最高的那一刻落在哪天就算哪天的，落在这一段外面的不算
+                    let time = t + (when.map { m.i < $0.count ? Int($0[m.i]) : 0 } ?? 0), j = i < n - 1 && time >= cut[i + 1] ? i + 1 : i, v = m.sign > 0 ? h : -l
+                    if v >= grid[k][j].v, time >= cut[0], time < cut[n] { grid[k][j].v = v; grid[k][j].t = time }
+                }
             }
         }
-        return zip(zip(grid, ends), at).map { g, m in
-            var s = HistorySpan(); s.hot = hot; s.seconds = g.0.reduce(0) { $0 + $1.secs }
-            s.points = g.0.map { $0.v > -.infinity ? .init(time: Self.date($0.t), value: $0.v * m.sign * m.k, average: ($0.secs > 0 ? $0.sum / $0.secs : $0.v * m.sign) * m.k) : nil }
-            if s.seconds > 0 { s.average = g.0.reduce(0) { $0 + $1.sum } / s.seconds * m.k; s.lowest = g.1.lo * m.k; s.highest = g.1.hi * m.k }
+        if hourly ?? Self.isHourly(edges[1].timeIntervalSince(edges[0])) {
+            // 头尾不在整点上的那一小时，分钟表里还有的，只要该算的那几分钟；已经清掉的，只好整个小时算进来
+            var fine = Int.max; file?.run("SELECT t FROM minute ORDER BY t LIMIT 1") { fine = $0.int(0) }
+            let from = cut[0], to = cut[n], head = min((from + 59) / 60 * 60, to), tail = max(to / 60 * 60, head), isHead = from < head && fine <= from, isTail = tail < to && fine <= tail
+            if isHead { add(false, from, head) }; add(true, isHead ? head : from, isTail ? tail : to); if isTail { add(false, tail, to) }
+        } else { add(false, cut[0], cut[n]) }
+        return zip(grid, at).map { g, m in
+            var s = HistorySpan(), top = -Double.infinity, low = Double.infinity; s.hot = hot; s.seconds = g.reduce(0) { $0 + $1.secs }
+            s.points = g.map { c in
+                guard c.secs > 0 || c.v > -.infinity else { return nil }
+                // 有记录、可是最高的那一刻算给了旁边的，写平均：不能画成没有记录
+                let mean = c.secs > 0 ? c.sum / c.secs : c.v * m.sign, v = c.v > -.infinity ? c.v : mean * m.sign, other = min(c.other, v); top = max(top, v); low = min(low, other)
+                return .init(time: Self.date(c.t), value: v * m.sign * m.k, average: mean * m.k, other: other * m.sign * m.k)
+            }
+            if s.seconds > 0 { s.average = g.reduce(0) { $0 + $1.sum } / s.seconds * m.k; s.lowest = (m.sign > 0 ? low : -top) * m.k; s.highest = (m.sign > 0 ? top : -low) * m.k }
             return s
         }
     }

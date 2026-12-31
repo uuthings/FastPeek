@@ -81,16 +81,16 @@ public final class Segments: Box {
     /// 圆圈 16，离字 6
     private static let disc: CGFloat = 22
 
-    /// pad 是字左右各留多少，整排比 limit 宽时收窄一点。numbered 是前面要写第几个，用 set(order:) 选；占满 limit，有的字长就各照自己的宽。press 给的是点了第几个
-    public init(_ name: String, _ titles: [String], pad: CGFloat = 12, limit: CGFloat = 640, many: Bool = false, numbered: Bool = false, ink: Ink, press: @escaping (Int) -> Void) {
+    /// pad 是字左右各留多少，each 是一格定死多宽，整排比 limit 宽时收窄一点。says 是读屏软件念什么，格子里只放得下一个字时用。numbered 是前面要写第几个，用 set(order:) 选；占满 limit，有的字长就各照自己的宽。press 给的是点了第几个
+    public init(_ name: String, _ titles: [String], pad: CGFloat = 12, each: CGFloat? = nil, says: [String] = [], limit: CGFloat = 640, many: Bool = false, numbered: Bool = false, ink: Ink, press: @escaping (Int) -> Void) {
         self.titles = titles; self.ink = ink; self.many = many; super.init(CGRect(x: 0, y: 0, width: 0, height: 28))
         let own = titles.map { ceil(TextLine($0, Fonts.text(Size.body, .medium), ink.ink).width) }, widest = own.max() ?? 0, n = CGFloat(titles.count), gap: CGFloat = many ? 2 : 0, room = limit - 4 - gap * (n - 1)
-        let w = min((widest + pad * 2).rounded(.up), (room / n).rounded(.down)), needs = own.map { $0 + Self.disc + 8 }, isTight = numbered && needs.contains { $0 > w }, spare = max(0, (room - needs.reduce(0, +)) / n)
+        let w = each ?? min((widest + pad * 2).rounded(.up), (room / n).rounded(.down)), needs = own.map { $0 + Self.disc + 8 }, isTight = numbered && needs.contains { $0 > w }, spare = max(0, (room - needs.reduce(0, +)) / n)
         let wides = isTight ? needs.map { ($0 + spare).rounded(.down) } : own.map { _ in w }; var x: CGFloat = 2
         setFrameSize(NSSize(width: wides.reduce(0, +) + gap * (n - 1) + 4, height: 28)); layer!.backgroundColor = ink.veil; layer!.cornerRadius = 8; clipsToBounds = false
         for i in 0..<(many ? titles.count : 1) { let t = Plate(ink, ink.thumb, radius: 6, lift: .control, edge: ink.hair); t.frame = CGRect(x: 2, y: 2, width: wides.indices.contains(i) ? wides[i] : w, height: 24); t.opacity = 0; add(t); thumbs.append(t) }
         for (i, t) in titles.enumerated() {
-            let w = wides[i], b = add(Item(CGRect(x: 0, y: 0, width: w, height: 24), label: t), x, 2); x += w + gap
+            let w = wides[i], b = add(Item(CGRect(x: 0, y: 0, width: w, height: 24), label: says.indices.contains(i) ? says[i] : t), x, 2); x += w + gap
             b.shade(ink.ink, radius: 6, over: 0, down: ink.isDark ? 0.14 : 0.1); b.add(b.line, w / 2, 17, .center); if many { thumbs[i].frame.origin.x = b.frame.minX }
             if numbered { let d = b.add(Layer()), s = b.add(TextLine(), 0, 0); d.frame = CGRect(x: 0, y: 4, width: 16, height: 16); d.cornerRadius = 8; d.backgroundColor = ink.go; b.disc = d; b.digit = s }
             b.onPress = { [weak b] in if let b, !b.isDimmed, !b.isShut { press(i) } }; b.onHover = { [weak self] _ in self?.paint(i) }

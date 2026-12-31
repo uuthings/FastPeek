@@ -15,6 +15,12 @@ public final class PushButton: Press {
     }
     public func set(_ text: String, _ look: Look) { guard text != self.text || look != self.look else { return }; self.text = text; self.look = look; setAccessibilityLabel(text); dress() }
     public func set(_ text: String) { set(text, look) }
+    /// 现在按不动：变淡，鼠标、键盘、读屏软件都按不了
+    public var isShut = false { didSet { alphaValue = isShut ? 0.4 : 1; setAccessibilityEnabled(!isShut) } }
+    override public func hitTest(_ p: NSPoint) -> NSView? { isShut ? nil : super.hitTest(p) }
+    override public var acceptsFirstResponder: Bool { super.acceptsFirstResponder && !isShut }
+    override public func accessibilityPerformPress() -> Bool { !isShut && super.accessibilityPerformPress() }
+    override public func keyDown(with e: NSEvent) { if isShut { nextResponder?.keyDown(with: e) } else { super.keyDown(with: e) } }
 
     private func dress() {
         let isFull = look == .go || look == .stop, h = bounds.height, pad: CGFloat = isSmall ? 10 : 12

@@ -11,6 +11,12 @@ import Testing
         #expect(s.days(.gpu) == nil && s.days == [.cpu: 30, .stress: 400]); let back = SettingsStore.decode(SettingsStore.encode(s)!); #expect(back?.keep == s.keep && back?.keepApart == s.keepApart)
         #expect(KeepSpan(30).isShorter(than: KeepSpan(365)) && KeepSpan(365).isShorter(than: KeepSpan(0)) && !KeepSpan(0).isShorter(than: KeepSpan(30)) && !KeepSpan(30).isShorter(than: KeepSpan(30, isOwn: true)))
     }
+    /// 0.1.0 最多能填 3650 天，换了新版一天不差。新填的四位数，旧版也读得出来
+    @Test func 旧设置里的天数_照旧读得出来() throws {
+        for n in [1, 730, 3650, 9999] { let v = try #require(SettingsStore.decode(#"{"keep":{"days":\#(n),"isOwn":true},"keepApart":{"cpu":{"days":\#(n),"isOwn":true}}}"#)); #expect(KeepSpan.range.contains(n) && v.keep == KeepSpan(n, isOwn: true) && v.days(.cpu) == n && v.days(.gpu) == n) }
+        #expect(KeepSpan.range == 1...9999 && !KeepSpan(9999, isOwn: true).isShorter(than: KeepSpan(3650)) && KeepSpan(9999, isOwn: true).isShorter(than: KeepSpan(0)))
+        let c = Calendar(identifier: .gregorian), from = Keep.start(9999, now: now, calendar: c); #expect(c.dateComponents([.day], from: from, to: c.startOfDay(for: now)).day == 9998, "今天也算一天")
+    }
     @Test func 今天也算一天_从当地零点分() {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/Los_Angeles")!; func at(_ m: Int, _ d: Int, _ h: Int = 0) -> Date { c.date(from: DateComponents(year: 2026, month: m, day: d, hour: h))! }
         #expect(Keep.start(1, now: at(12, 22, 15), calendar: c) == at(12, 22) && Keep.start(30, now: at(12, 22, 15), calendar: c) == at(11, 23)); #expect(Keep.start(3, now: at(3, 9, 10), calendar: c) == at(3, 7))
@@ -26,7 +32,7 @@ import Testing
     }
     /// 手改过的设置文件里什么数都可能有：再大也只是留得久，不能算出一个荒唐的日子
     @Test func 天数再离谱_也不会删近的_也不会退出() {
-        let now = now; for n in [3650, 1_000_000, 1_000_000_000_000, Int.max] { #expect(Keep.start(n, now: now) < now - 3600 * 86_400.0 && Keep.start(n, now: now) > now - 1e10 * 1000, "\(n)"); _ = History.minute(Keep.start(n, now: now)); #expect(Keep.edge(n, now: now) < now - 3600 * 86_400.0); _ = History.minute(Keep.edge(n, now: now)) }
+        let now = now; for n in [3650, 9999, 1_000_000, 1_000_000_000_000, Int.max] { #expect(Keep.start(n, now: now) < now - 3600 * 86_400.0 && Keep.start(n, now: now) > now - 1e10 * 1000, "\(n)"); _ = History.minute(Keep.start(n, now: now)); #expect(Keep.edge(n, now: now) < now - 3600 * 86_400.0); _ = History.minute(Keep.edge(n, now: now)) }
         #expect(Keep.start(0, now: now) == Calendar.current.startOfDay(for: now) && Keep.start(-5, now: now) == Calendar.current.startOfDay(for: now)); var s = Settings(); s.keep = KeepSpan(-5); #expect(s.days(.cpu) == nil && KeepSpan(30).isShorter(than: s.keep))
     }
     /// 恢复默认、导入设置都不问一句，不能顺手把历史删了

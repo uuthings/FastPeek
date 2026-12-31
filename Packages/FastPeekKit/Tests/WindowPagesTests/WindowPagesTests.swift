@@ -596,6 +596,7 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
     @Test func 查过的时间() {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
         #expect(GeneralPane.when(now.addingTimeInterval(-600), now, c).hasPrefix("今天") && GeneralPane.when(now.addingTimeInterval(-86400), now, c).hasPrefix("昨天") && !GeneralPane.when(now.addingTimeInterval(-3 * 86400), now, c).contains("天"))
+        #expect(GeneralPane.when(now.addingTimeInterval(-400 * 86400), now, c).contains("年"), "更早的写明哪年")
     }
     @Test func 更新说明只留字() {
         func items(_ s: String, isChinese: Bool = true) -> [String] { UpdateCard.Words.items(s, isChinese: isChinese) }; #expect(items("<h2>0.2.0</h2><ul><li>打开 <b>更快</b></li>\n<li>A &amp; B</li></ul>") == ["打开 更快", "A & B"] && items("一句话") == ["一句话"] && items("- 甲\n\n- 乙") == ["甲", "乙"] && items("<p>甲</p><p>乙</p>") == ["甲", "乙"] && items("").isEmpty)

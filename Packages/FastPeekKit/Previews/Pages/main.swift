@@ -16,7 +16,7 @@ import PreviewHost
 // --set 直接给一份设置，写 JSON，没写的照默认；--battery 0 当成没有电池的电脑；--fans 0 当成没有风扇的；--cut 1 当成图标被刘海挡住了；--login 0 小窗里“登录时自动打开”画成关着；--notch 0 当成没有刘海的屏；
 // --home 主时区定在哪，写时区（Asia/Shanghai）或城市名（北京），auto 是跟着系统。写了它，示例的时刻就是北京那一刻的；要装成电脑在别处，起的时候前面加 TZ=America/Los_Angeles；
 // --height 多高，默认照内容；--city 1 世界时钟加三个城市，--find 在加城市的框里打几个字，"" 是只点开；
-// --rec year|new|none 通用页里记着的数据：去年记到现在、今天才开始、一条都没有；
+// --rec year|y3|new|none 通用页里记着的数据：记了将近一年、三年（一直保留才看得到）、今天才开始、一条都没有；
 // --stress running|done|early 压力测试压到一半、压完了、中途停了，--runs 0 以前压过几次，--crowd 1 压着时别的软件也在忙，--vs 2 拿第几条来比，--at 200 是鼠标停在曲线上从左数 200 点的地方；--update checking|found|loading|unpacking|installing|trouble|swapped 更新到哪一步；--check 1 自检查完了，all 是再点开“看全部”，busy 是正在查
 
 /// 先找名字一模一样的，没有再找这么开头的
@@ -33,7 +33,8 @@ func all<V: NSView>(_ t: V.Type, in v: NSView) -> [V] { (v as? V).map { [$0] } ?
     let h = History(path: folder.appending(path: "h.sqlite").path, readOnly: false), log = StressLog(folder: folder.appending(path: "Stress")), cal = Calendar.current, now = Date(), today = cal.startOfDay(for: now)
     func put(_ days: Double, _ f: (inout Snapshot) -> Void) { var s = Snapshot(); s.time = rec == "new" ? now.addingTimeInterval(-600) : today.addingTimeInterval(43_200 - days * 86_400); f(&s); h.add(s); h.flush() }
     guard rec != "none" else { return (h, log) }
-    put(361) { $0.cpu.temperature = 50; $0.cpu.user = 9; $0.cpu.system = 3; $0.memory.use = 40; $0.power.system = 8 }; put(300) { $0.gpu.use = 5; $0.disk.read = 1e6 }; put(210) { $0.battery = Battery(percent: 80, state: .plugged, minutes: nil) }; put(20) { $0.network.down = 1e6; $0.network.up = 1e5 }
+    if rec == "y3" { h.days = [:] }
+    put(rec == "y3" ? 1104 : 361) { $0.cpu.temperature = 50; $0.cpu.user = 9; $0.cpu.system = 3; $0.memory.use = 40; $0.power.system = 8 }; put(300) { $0.gpu.use = 5; $0.disk.read = 1e6 }; put(210) { $0.battery = Battery(percent: 80, state: .plugged, minutes: nil) }; put(20) { $0.network.down = 1e6; $0.network.up = 1e5 }
     if rec != "new" { for d in [1.0, 3, 8, 12, 19, 27] { log.save(.init(start: today.addingTimeInterval(36_000 - d * 86_400), parts: 7, planned: 300, seconds: 300, heat: [90], speed: [3400], watts: [60], fan: [2000])) } }
     return (h, log)
 }

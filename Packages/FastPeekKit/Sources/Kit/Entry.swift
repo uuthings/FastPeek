@@ -18,9 +18,9 @@ open class Entry: Box, NSTextFieldDelegate {
     /// 字从哪开始、右边留多少
     private let left: CGFloat, right: CGFloat, base: CGFloat
 
-    /// icon 是最左边的小图标。plain 是没有框、只垫一点灰的（单子里找东西那一格）。unit 写在最右边，浅一档。trail 是右边另留多少，放别的按钮。asChoice 是能打字的下拉：字的粗细、从哪开始都和 Choice 一样
-    public init(_ name: String, hint: String = "", icon: Glyph.Name? = nil, align: NSTextAlignment = .left, unit: String = "", number: Bool = false, width: CGFloat, height: CGFloat = 28, trail: CGFloat = 0, plain: Bool = false, asChoice: Bool = false, ink: Ink) {
-        self.ink = ink; anchor = align; color = ink.ink; font = number ? Fonts.number(Size.row) : Fonts.text(Size.body, asChoice ? .medium : .regular); isPlain = plain
+    /// icon 是最左边的小图标。plain 是没有框、只垫一点灰的（单子里找东西那一格）。unit 写在最右边，浅一档。size 是数字的字号。trail 是右边另留多少，放别的按钮。asChoice 是能打字的下拉：字的粗细、从哪开始都和 Choice 一样
+    public init(_ name: String, hint: String = "", icon: Glyph.Name? = nil, align: NSTextAlignment = .left, unit: String = "", number: Bool = false, size: CGFloat = Size.row, width: CGFloat, height: CGFloat = 28, trail: CGFloat = 0, plain: Bool = false, asChoice: Bool = false, ink: Ink) {
+        self.ink = ink; anchor = align; color = ink.ink; font = number ? Fonts.number(size) : Fonts.text(Size.body, asChoice ? .medium : .regular); isPlain = plain
         plate = Plate(ink, plain ? ink.veil : ink.float, radius: plain ? 6 : 8, lift: plain ? .none : .control, edge: plain ? nil : ink.edge, inside: true); base = height / 2 + 5
         self.unit.set(unit, Fonts.text(Size.note), ink.ink2); left = asChoice ? 12 : icon == nil ? 8 : 28; right = 8 + trail + (unit.isEmpty ? 0 : ceil(self.unit.width) + 2)
         super.init(CGRect(x: 0, y: 0, width: width, height: height))
@@ -55,6 +55,11 @@ open class Entry: Box, NSTextFieldDelegate {
         }
     }
     public var isEditing: Bool { field.currentEditor() != nil }
+    /// 光标在第几个字前面。没在打字时是末尾
+    public var caret: Int {
+        get { editor?.selectedRange().location ?? text.utf16.count }
+        set { editor?.setSelectedRange(NSRange(location: min(max(0, newValue), text.utf16.count), length: 0)) }
+    }
     private var editor: NSTextView? { field.currentEditor() as? NSTextView }
     /// 输入法里拼着，还没选定
     private var isSpelling: Bool { editor?.hasMarkedText() == true }

@@ -36,8 +36,8 @@ import Testing
         all.take(1); #expect(asked(p) == ["保留时间改为 90 天", "将立即删除" + GeneralPane.day(Keep.start(90, now: Date())) + "以前的记录，无法恢复。", "取消", "删除旧记录"] && store.value.keep.days == 365)
         #expect(answer("取消", in: p) && store.value == Settings() && all.accessibilityValue() as? String == "1 年")
         all.take(1); #expect(answer("删除旧记录", in: p) && store.value.keep == KeepSpan(90) && all.accessibilityValue() as? String == "3 个月"); #expect(asked(p).isEmpty)
-        // 改长不问，永不清除也不问
-        all.take(3); #expect(asked(p).isEmpty && store.value.keep == KeepSpan(0) && note(p, "统计数据保留时间") == "不自动删除，每年约增加 31 MB"); p.leave(); _ = w
+        // 改长不问，一直保留也不问
+        all.take(3); #expect(asked(p).isEmpty && store.value.keep == KeepSpan(0) && note(p, "统计数据保留时间") == "不自动删除，每年约增加 7 MB" && all.accessibilityValue() as? String == "一直保留"); p.leave(); _ = w
     }
     /// 旧的由常驻程序删，删完占多大就变了：改短以后问它一声，等它回话再读一遍。改长的不用
     @Test func 改短以后等删完再看占多大() async throws {
@@ -71,8 +71,16 @@ import Testing
         #expect(!days.left(at: p.convert(CGPoint(x: 10, y: 10), to: nil)) && !days.isEditing && store.value.keep == KeepSpan(1000, isOwn: true)); #expect(words(p).contains("统计数据保留时间已改为 1000 天"))
         // 点在框里不算离开
         try type("900", days); #expect(!days.left(at: days.convert(CGPoint(x: 20, y: 14), to: nil)) && days.isEditing && store.value.keep.days == 1000); days.back(to: 1000); w.makeFirstResponder(nil)
-        // 填过了头，改回最近的，也说一声
-        try type("99999", days); w.makeFirstResponder(nil); #expect(store.value.keep.days == 3650 && words(p).contains("可填 1 至 3650，已改为 3650")); p.leave()
+        p.leave()
+    }
+    /// 一天到四位数都能填，写得全。第五位、不是数字的打不进去，粘进来太长的只留前四位；在中间多打一位，原来的四位不动
+    @Test func 天数最多四位() throws {
+        store.edit { $0.keep = KeepSpan(365, isOwn: true) }; let p = pane(), w = host(p), days = try box("统计数据", p), at = p.convert(CGPoint(x: 10, y: 10), to: nil); #expect(KeepSpan.range == 1...9999)
+        func add(_ t: String, at i: Int? = nil) throws { let v = try #require(w.fieldEditor(false, for: nil) as? NSTextView); if let i { v.setSelectedRange(NSRange(location: i, length: 0)) }; v.insertText(t, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        try type("9", days); for t in ["9", "9", "8"] { try add(t) }; #expect(days.text == "9998"); for t in ["7", "x", "."] { try add(t) }; try add("1", at: 1); #expect(days.text == "9998", "打不进去")
+        try type("天", days); #expect(!days.text.contains("天")); try type("12345", days); #expect(days.text == "1234"); try type("9999", days); #expect(days.onKey?(.up) == true && days.text == "9999")
+        #expect(!days.left(at: at) && store.value.keep == KeepSpan(9999, isOwn: true) && words(p).contains("统计数据保留时间已改为 9999 天") && asked(p).isEmpty)
+        #expect(days.frame.width == 60 && words(days) == ["9999", "天"] && cut(days).isEmpty, "\(words(days))"); p.leave()
     }
     /// 填小了，点别处：先问，点的那一下只当是离开。取消退回原来的天数，键盘不留在框里；答了才删
     @Test func 填小了先问() throws {
@@ -138,10 +146,12 @@ import Testing
         fill(); let p = pane(), w = host(p), gone = "已全部删除，从现在重新记录"; press("删除数据", in: p); #expect(press("删除", in: ticks(p)) && answer("确认删除", in: p) && note(p, "删除数据") == "正在删除…")
         for _ in 0..<500 where note(p, "删除数据") != gone { try await Task.sleep(for: .milliseconds(10)) }; #expect(note(p, "删除数据") == gone && history.firsts.isEmpty && stress.times.isEmpty && !press("删除数据", in: p)); p.leave(); _ = w
     }
-    /// 从哪天记起：今天写几点，今年写几月几日，去年加“去年”，再早写哪年。过期还没清到的不算
+    /// 从哪天记起：今天写几点，今年写几月几日，去年和更早的写明哪年。过期还没清到的不算
     @Test func 从哪天记起() throws {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Shanghai")!; func at(_ y: Int, _ m: Int, _ d: Int) -> Date { c.date(from: DateComponents(year: y, month: m, day: d, hour: 17, minute: 16))! }; let now = at(2026, 12, 29)
-        let says = [at(2026, 12, 29), at(2026, 12, 2), at(2025, 12, 24), at(2023, 3, 28)].map { GeneralPane.since($0, now: now, c) }; #expect(says[0].hasPrefix("今天 ") && says[0].hasSuffix(" ") && says[1] == "12 月 2 日" && says[2] == "去年 12 月 24 日" && says[3].hasPrefix("2023"), "\(says)")
+        let says = [at(2026, 12, 29), at(2026, 1, 1), at(2025, 12, 31), at(2023, 3, 28)].map { GeneralPane.since($0, now: now, c) }; #expect(says[0].hasPrefix("今天 ") && says[0].hasSuffix(" ") && says[1] == "1 月 1 日" && says[2] == "2025 年 12 月 31 日" && says[3] == "2023 年 3 月 28 日", "\(says)")
+        // 跨年照主时区的日历分：东京已经是 2026 年 1 月 1 日，北京还是 2025 年的最后一天
+        let edge = at(2026, 1, 1).addingTimeInterval(-17.75 * 3600); var tokyo = c; tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!; #expect(GeneralPane.day(edge, now: now, c) == "2025 年 12 月 31 日" && GeneralPane.day(edge, now: now, tokyo) == "1 月 1 日")
         fill(); store.edit { $0.keep = KeepSpan(30) }; let p = pane(); #expect(note(p, "删除数据").contains(GeneralPane.day(Keep.start(30, now: Date())))); p.leave()
     }
 }

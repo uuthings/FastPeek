@@ -101,26 +101,47 @@ extension 大窗口 {
 
     // MARK: 怎么切
 
-    private func plan(_ p: Period, _ first: Date?, _ now: Date) -> Plan? { Plan(p, first: first, now: now, calendar: la) }
+    private func plan(_ p: Period, _ first: Date?, _ now: Date) -> Plan? { Plan(p.reach(Own()), first: first, now: now, calendar: la) }
+    /// “自定义”里填了几
+    private func plan(_ n: Int, _ unit: Own.Unit, _ first: Date?, _ now: Date) -> Plan? { Plan(.last(Own(n, unit)), first: first, now: now, calendar: la) }
     @Test func 一条都没有就没有图_记了一分钟就有() {
         let now = at(12, 22, 15, 26).addingTimeInterval(20); for p in Period.allCases { #expect(plan(p, nil, now) == nil && plan(p, at(12, 22, 15, 26), now) == nil && plan(p, at(12, 22, 15, 25), now) != nil) }
     }
-    @Test func 一小时和二十四小时是曲线_一分钟一格() throws {
+    @Test func 六小时和二十四小时是曲线_一分钟一格() throws {
         let now = at(12, 22, 15, 26).addingTimeInterval(20)
-        for (p, n) in [(Period.hour, 61), (.day, 1441)] { let x = try #require(plan(p, old, now)); #expect(x.shape == .line && x.since == nil && x.edges.count == n + 1 && x.edges.last == at(12, 22, 15, 27) && zip(x.edges, x.edges.dropFirst()).allSatisfy { $1.timeIntervalSince($0) == 60 }) }
+        for (p, n) in [(Period.hours, 361), (.day, 1441)] { let x = try #require(plan(p, old, now)); #expect(x.shape == .line && x.since == nil && x.edges.count == n + 1 && x.edges.last == at(12, 22, 15, 27) && zip(x.edges, x.edges.dropFirst()).allSatisfy { $1.timeIntervalSince($0) == 60 }) }
     }
-    /// 看真的记了多久，不看按了哪个按钮：记了两天就按“1 年”，画一根柱没法看
+    /// 看真的记了多久，不看按了哪个按钮：记了两天就按“30 天”，画一根柱没法看
     @Test func 一根管多久_照一共记了多久() throws {
         let now = at(12, 22, 15, 26); func shape(_ p: Period, _ hours: Double) -> Plan.Shape? { plan(p, now - hours * 3600, now)?.shape }
-        for p in [Period.week, .month, .year] { #expect(shape(p, 36) == .line && shape(p, 36.1) == .hours(2) && shape(p, 24 * 3) == .hours(2) && shape(p, 24 * 5) == .hours(4), "\(p)") }
-        #expect(shape(.week, 9000) == .hours(4) && shape(.month, 9000) == .days && shape(.year, 9000) == .weeks); #expect(shape(.month, 24 * 7) == .hours(4) && shape(.month, 24 * 8) == .days && shape(.year, 24 * 44) == .days && shape(.year, 24 * 45) == .weeks)
-        let year = try #require(plan(.year, old, now)), month = try #require(plan(.month, old, now)), week = try #require(plan(.week, old, now)); #expect(year.edges.count == 53 && month.edges.count == 31 && week.edges.count == 7 * 6 - 2 + 1, "\(week.edges.count)")
-        #expect(week.edges[0] == at(12, 16) && month.edges[0] == at(11, 23) && year.edges.dropLast().last == at(12, 16), "最后一周是今天往回七天")
+        for p in [Period.week, .month, .all] { #expect(shape(p, 36) == .line && shape(p, 36.1) == .hours(2) && shape(p, 24 * 3) == .hours(2) && shape(p, 24 * 5) == .hours(4), "\(p)") }
+        #expect(shape(.week, 9000) == .hours(4) && shape(.month, 9000) == .days && shape(.all, 9000) == .months); #expect(shape(.month, 24 * 7) == .hours(4) && shape(.month, 24 * 8) == .days && shape(.all, 24 * 44) == .days && shape(.all, 24 * 45) == .weeks)
+        #expect(shape(.all, 24 * 365) == .weeks && shape(.all, 24 * 366) == .months, "366 天以内一周一根")
+        let all = try #require(plan(.all, now - 365 * 86_400, now)), month = try #require(plan(.month, old, now)), week = try #require(plan(.week, old, now)); #expect(all.edges.count == 54 && month.edges.count == 31 && week.edges.count == 7 * 6 - 2 + 1, "\(all.edges.count) \(week.edges.count)")
+        #expect(week.edges[0] == at(12, 16) && month.edges[0] == at(11, 23) && all.edges.dropLast().last == at(12, 16), "最后一周是今天往回七天")
+    }
+    /// 填多长就照多长切。天数照日历算，今天算一天；只填一天、填小时分钟的，从现在往回数满
+    @Test func 自定义_填几就看几() throws {
+        let now = at(12, 22, 15, 26); func shape(_ n: Int, _ u: Own.Unit) -> Plan.Shape? { plan(n, u, old, now)?.shape }
+        #expect([1, 2, 4, 5, 8, 9, 45, 46, 365, 366, 367].map { shape($0, .day) } == [.line, .hours(2), .hours(2), .hours(4), .hours(4), .days, .days, .weeks, .weeks, .weeks, .months]); #expect([1, 36, 37, 96, 97, 192, 193, 9999].map { shape($0, .hour) } == [.line, .line, .hours(2), .hours(2), .hours(4), .hours(4), .days, .months]); #expect([1, 90, 2160, 2161, 9999].map { shape($0, .minute) } == [.line, .line, .line, .hours(2), .hours(4)])
+        let three = try #require(plan(3, .day, old, now)), one = try #require(plan(1, .day, old, now)), hours = try #require(plan(37, .hour, old, now)), short = try #require(plan(1, .minute, old, now))
+        #expect(three.edges[0] == at(12, 20) && three.since == nil && one.edges[0] == at(12, 21, 15, 26) && hours.edges[0] == at(12, 21, 2, 26) && short.edges == [at(12, 22, 15, 25), now, now + 60])
+        #expect(plan(2, .day, old, at(12, 22, 11))?.shape == .line, "上午看两天，一共才三十五个小时")
+        #expect(plan(300, .day, at(12, 1), now)?.shape == .days && plan(300, .day, at(12, 1), now)?.since == at(12, 1), "没记这么久的，照记了多久切")
     }
     @Test func 没记满的说从哪一刻开始记的() throws {
-        let now = at(12, 22, 15, 26), first = at(12, 22, 9, 3).addingTimeInterval(41); for p in [Period.day, .week, .year] { let x = try #require(plan(p, first, now)); #expect(x.since == at(12, 22, 9, 3) && x.edges[0] == at(12, 22, 9, 3)) }
-        #expect(plan(.hour, first, now)?.since == nil && plan(.week, at(12, 1), now)?.since == nil && plan(.month, at(12, 1), now)?.since == at(12, 1))
+        let now = at(12, 22, 15, 26), first = at(12, 22, 9, 3).addingTimeInterval(41); for p in [Period.day, .week, .all] { let x = try #require(plan(p, first, now)); #expect(x.since == at(12, 22, 9, 3) && x.edges[0] == at(12, 22, 9, 3)) }
+        #expect(plan(.hours, first, now)?.since == nil && plan(.week, at(12, 1), now)?.since == nil && plan(.month, at(12, 1), now)?.since == at(12, 1))
     }
+    /// 过期的那一天要分几个小时才清完：凌晨库里还有 365 天又 5 小时前的。照它画，“全部”一会儿一周一根，一会儿一月一根
+    @Test func 全部的起点_夹在保留时间里_一周一柱不来回跳() throws {
+        let now = at(12, 22, 1), first = now - (365 * 24 + 5) * 3600, born = try #require(Plan.born(first, days: 365, now: now, calendar: la)), x = try #require(plan(.all, born, now))
+        #expect(plan(.all, first, now)?.shape == .months, "不夹住就是一月一根"); #expect(x.shape == .weeks && x.edges[0] == Keep.start(365, now: now, calendar: la) && x.since == x.edges[0])
+        // 关机几天再打开，过期的还没来得及清；换夏令时的那两天也一样
+        for now in [at(12, 22), at(12, 22, 0, 1), at(12, 22, 5, 59), at(12, 22, 23, 59), at(3, 8, 3, 1), at(11, 1, 1, 30)] { for late in [0.0, 1, 4] { #expect(plan(.all, Plan.born(now - (365 + late) * 86_400, days: 365, now: now, calendar: la), now)?.shape == .weeks, "\(now) \(late)") } }
+        #expect(Plan.born(first, days: nil, now: now, calendar: la) == first && Plan.born(at(12, 1), days: 365, now: now, calendar: la) == at(12, 1) && Plan.born(nil, days: 365, now: now, calendar: la) == nil, "一直留着的不夹，记得还没那么久的也不夹")
+    }
+
     /// 三月那天没有两点，十一月那天一点有两回：格子照样从早到晚，一格都不重
     @Test(arguments: [(3, 8), (3, 9), (11, 1), (11, 2), (12, 22)]) func 换夏令时的那天_四小时一格也对(_ month: Int, _ day: Int) throws {
         for back in [2.0, 6] { for hour in [0, 1, 3, 15, 23] {
@@ -129,31 +150,29 @@ extension 大窗口 {
             #expect(x.edges.last == at(month, day, hour, 27))
         } }
     }
+    /// 每分钟的只留三十天。点进去看的一天，整天都还在的一分钟一个点，已经清掉一截的一小时一个点
+    @Test(arguments: [(0, Plan.Shape.line), (1, .line), (29, .line), (30, .hourly), (31, .hourly), (45, .hourly), (400, .hourly)]) func 点进去看的一天_三十天以内一分钟一个点(_ back: Int, _ shape: Plan.Shape) throws {
+        let now = at(12, 22, 17, 42), t = la.date(byAdding: .day, value: -back, to: now)!, x = try #require(Plan(.part(Part(.day, t, t, calendar: la)), first: .distantPast, now: now, calendar: la)); #expect(x.shape == shape && x.isOld(now) == (shape == .hourly) && x.edges[0] == la.startOfDay(for: t) && (back == 0 || x.edges.last == la.startOfDay(for: t + 86_400)))
+        if shape == .hourly { #expect((24...26).contains(x.edges.count), "24 个点，改夏令时的那天差一个：\(x.edges.count)") }
+    }
     /// 一次跳两小时、跳半小时的时区，问系统“这一天的两点”，它给的是第二天的
     @Test(arguments: [("Antarctica/Troll", 3, 29), ("Australia/Lord_Howe", 10, 4), ("America/Havana", 3, 8), ("Asia/Beirut", 3, 29)]) func 夏令时跳得怪的时区_格子和时刻也不乱(_ zone: String, _ month: Int, _ day: Int) throws {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: zone)!; let that = c.startOfDay(for: c.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!), now = c.date(from: DateComponents(year: 2026, month: month, day: day + 1, hour: 23, minute: 26))!
         for back in [2.5, 6] {
-            let x = try #require(Plan(.week, first: now - back * 86_400, now: now, calendar: c)); #expect(zip(x.edges, x.edges.dropFirst()).allSatisfy { $0 < $1 && $1.timeIntervalSince($0) <= 5 * 3600 } && x.edges.contains(that), "\(x.edges)")
+            let x = try #require(Plan(Period.week.reach(Own()), first: now - back * 86_400, now: now, calendar: c)); #expect(zip(x.edges, x.edges.dropFirst()).allSatisfy { $0 < $1 && $1.timeIntervalSince($0) <= 5 * 3600 } && x.edges.contains(that), "\(x.edges)")
         }
         let k = 492 / (now.timeIntervalSince(that)), all = Curve.ticks(from: that, to: now, width: 492, now: now, calendar: c) { CGFloat($0.count) * 7 }.map { Double($0.x) / k / 3600 }; #expect(all.count >= 3 && zip([0] + all, all + [now.timeIntervalSince(that) / 3600]).allSatisfy { $1 > $0 && $1 - $0 <= 16 }, "\(all)")
     }
-    /// 记得比一年长：一个月一根，从头一条那个月的一号起，不管大月小月、改没改夏令时
+    /// 记得比一年长：一个月一根，头一根从头一天起，往后都从一号起，不管大月小月、改没改夏令时
     @Test func 比一年还长的_一个月一根() throws {
         let now = at(12, 22, 15, 26), first = now - 1000 * 86_400, x = try #require(plan(.all, first, now)), n = x.edges.count - 1; #expect(x.shape == .months && x.since == first && x.edges[n] == at(12, 22, 15, 27))
-        #expect(x.edges.dropLast().allSatisfy { let c = la.dateComponents([.day, .hour, .minute], from: $0); return c.day == 1 && c.hour == 0 && c.minute == 0 } && x.edges[0] <= first && x.edges[1] > first && la.component(.month, from: x.edges[n - 1]) == 12 && zip(x.edges, x.edges.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(x.edges.dropFirst().dropLast().allSatisfy { let c = la.dateComponents([.day, .hour, .minute], from: $0); return c.day == 1 && c.hour == 0 && c.minute == 0 } && x.edges[0] == la.startOfDay(for: first) && x.edges[1] > first && la.component(.month, from: x.edges[n - 1]) == 12 && zip(x.edges, x.edges.dropFirst()).allSatisfy { $0 < $1 })
         let a = la.dateComponents([.year, .month], from: x.edges[0]); #expect(n == (2026 - a.year!) * 12 + 12 - a.month! + 1, "一个月都不少：\(n)")
         // 头一条正好是一号零点的，不多出一根空的
         #expect(plan(.all, at(1, 1) - 365 * 86_400, now)!.edges[0] == at(1, 1) - 365 * 86_400)
-        // 这一类删过、只留了半年：别的类有“全部”，它照自己有多少画
+        // 这一类删过、只留了半年：照自己有多少画
         #expect(plan(.all, now - 200 * 86_400, now)?.shape == .weeks && plan(.all, now - 20 * 86_400, now)?.shape == .days && plan(.all, now - 3 * 3600, now)?.shape == .line)
-        #expect(plan(.year, first, now)?.shape == .weeks && plan(.year, first, now)?.since == nil, "看一年的还是一周一根")
-    }
-    /// 默认留一年，每天半夜过期的那一天要分几个小时才清完：这时候不能冒出一个“全部”，早上又没了
-    @Test func 能挑哪几段_比一年长才有全部() {
-        func has(_ first: Date?, _ now: Date) -> Bool { let l = Period.list(first, now: now, calendar: la); #expect(l.prefix(5) == [.hour, .day, .week, .month, .year]); return l.contains(.all) }
-        for now in [at(12, 22, 0, 0), at(12, 22, 0, 1), at(12, 22, 5, 59), at(12, 22, 23, 59), at(3, 8, 3, 1), at(11, 1, 1, 30)] {
-            #expect(!has(Keep.start(365, now: now - 4 * 86_400, calendar: la), now), "关机几天再打开，过期的还没来得及清"); #expect(!has(nil, now) && !has(now, now) && !has(Keep.start(365, now: now, calendar: la), now) && !has(Keep.start(365, now: now - 86_400, calendar: la) - 3600, now), "\(now)"); #expect(has(now - 380 * 86_400, now) && has(now - 3000 * 86_400, now))
-        }
+        #expect(plan(365, .day, first, now)?.shape == .weeks && plan(365, .day, first, now)?.since == nil, "看一年的还是一周一根")
     }
     @Test func 头一天开始记以前的几格不画_整天没开机的留着() throws {
         let now = at(12, 22, 15, 26), x = try #require(plan(.week, at(12, 18, 9), now)), n = x.edges.count - 1; func skip(_ from: Int) -> Int { x.skip((0..<n).map { $0 >= from }, calendar: la) }
@@ -163,22 +182,24 @@ extension 大窗口 {
     // MARK: 裁好的一段
 
     /// 照每格开头的时刻给数，凑出从库里读来的样子
-    private func record(_ m: Metric, _ p: Period, first: Date, now: Date, calendar: Calendar? = nil, _ v: (Date) -> Double?) -> Record {
-        let c = calendar ?? la, plan = Plan(p, first: first, now: now, calendar: c)!; var s = HistorySpan(); s.points = plan.edges.dropLast().map { t in v(t).map { .init(time: t, value: $0, average: $0 * 0.8) } }
-        let all = s.points.compactMap { $0?.value }; s.highest = all.max(); s.lowest = all.min(); s.average = all.isEmpty ? nil : all.reduce(0, +) / Double(all.count); return Record(r(m), p, plan, s, tops: s.best(lowest: r(m).isLow).map { [$0] } ?? [], now: now, calendar: c)
+    private func record(_ m: Metric, at reach: Reach, first: Date, now: Date, calendar: Calendar? = nil, _ v: (Date) -> Double?) -> Record {
+        let c = calendar ?? la, plan = Plan(reach, first: first, now: now, calendar: c)!; var s = HistorySpan(); s.points = plan.edges.dropLast().map { t in v(t).map { .init(time: t, value: $0, average: $0 * 0.8, other: $0 * (r(m).isLow ? 1.5 : 0.5)) } }
+        let all = s.points.compactMap { $0?.value }; s.highest = all.max(); s.lowest = all.min(); s.average = all.isEmpty ? nil : all.reduce(0, +) / Double(all.count); return Record(r(m), reach, plan, s, tops: s.best(lowest: r(m).isLow).map { [$0] } ?? [], born: first, now: now, calendar: c)
     }
+    /// 自定义的是 364 天，正好 52 周
+    private func record(_ m: Metric, _ p: Period, first: Date, now: Date, calendar: Calendar? = nil, _ v: (Date) -> Double?) -> Record { record(m, at: p.reach(Own(364)), first: first, now: now, calendar: calendar, v) }
     @Test func 柱底下的日子_写在那天几根的正中间() {
         let now = at(12, 22, 15, 26), w = record(.cpu, .week, first: old, now: now) { _ in 9 }.names
         #expect(w.map(\.text) == ["12月16日", "12月17日", "12月18日", "12月19日", "12月20日", L("昨天"), L("今天")] && w.map(\.span) == [6, 6, 6, 6, 6, 6, 4] && w.map(\.from) == [0, 6, 12, 18, 24, 30, 36])
         let m = record(.cpu, .month, first: old, now: now) { _ in 9 }.names; #expect(m.map(\.from) == [1, 8, 15, 22, 29] && m.map(\.text) == ["11月24日", "12月1日", "12月8日", "12月15日", L("今天")])
         // 一年：换月的那一周写月份，挨着“这周”的不写
-        let y = record(.cpu, .year, first: old, now: now) { _ in 9 }.names; #expect(y.map(\.text) == (1...11).map { "\($0)月" } + [L("本周")] && y.last == .init(from: 51, span: 1, text: L("本周")) && y.allSatisfy { $0.span == 1 }, "\(y.map(\.text))")
+        let y = record(.cpu, .own, first: old, now: now) { _ in 9 }.names; #expect(y.map(\.text) == (1...11).map { "\($0)月" } + [L("本周")] && y.last == .init(from: 51, span: 1, text: L("本周")) && y.allSatisfy { $0.span == 1 }, "\(y.map(\.text))")
     }
-    /// 一个月一根：每年一月写哪一年，最后一根写这个月；停上去写这一个月
+    /// 一个月一根：每年一月写哪一年；停上去写这一个月
     @Test func 一个月一根的_写年份() {
         let now = at(12, 22, 15, 26), r = record(.cpuTemperature, .all, first: at(12, 22) - 1000 * 86_400, now: now) { t in t < at(1, 1) && t >= at(1, 1) - 62 * 86_400 ? nil : 60 }, n = r.points.count
-        #expect(r.names.map(\.text) == ["2025年", "2026年", "本月"] && r.names.map(\.from) == [n - 24, n - 12, n - 1] && r.names.allSatisfy { $0.span == 1 }, "\(r.names)"); #expect(r.gaps.map(r.time) == ["2025年11月1日 到 12月31日"], "\(r.gaps.map(r.time))")
-        #expect(r.shape.each(low: false) == "每月一柱，取最高值" && r.shape.best(low: true) == "当月最低" && r.rest(3, lowest: 41, highest: 60) == "当月平均 48°，最低 41°" && r.period.best(low: false) == "历史最高")
+        #expect(r.names.map(\.text) == ["2025年", "2026年"] && r.names.map(\.from) == [n - 24, n - 12] && r.names.allSatisfy { $0.span == 1 }, "\(r.names)"); #expect(r.gaps.map(r.time) == ["2025年11月1日 到 2025年12月31日"], "\(r.gaps.map(r.time))")
+        #expect(r.shape.each(low: false) == "每月一柱，取最高值" && r.shape.best(low: true) == "当月最低" && r.rest(3) == "当月平均 48°，最低 30°" && r.reach.best(low: false) == "历史最高")
     }
     @Test func 没有记录的_挨着的说成一段() {
         let now = at(12, 22, 15, 26), w = record(.cpu, .week, first: old, now: now) { t in t >= at(12, 20, 20) && t < at(12, 21, 4) || t >= at(12, 22, 8) || t < at(12, 17) ? nil : 9 }
@@ -186,9 +207,11 @@ extension 大窗口 {
         let m = record(.cpu, .month, first: old, now: now) { t in t < at(11, 25) || t == at(12, 21) ? nil : 9 }; #expect(m.gaps.map(m.time) == ["11月23日 到11月24日".replacing("到1", with: "到 1"), L("昨天")], "\(m.gaps.map(m.time))")
     }
     @Test func 停在一根柱上_下面写平均和最低() {
-        let now = at(12, 22, 15, 26), w = record(.cpuTemperature, .week, first: old, now: now) { _ in 60 }, m = record(.power, .month, first: old, now: now) { _ in 50 }, y = record(.battery, .year, first: old, now: now) { _ in 50 }
-        #expect(w.rest(3, lowest: 41, highest: 60) == "4 小时平均 48°，最低 41°" && w.rest(w.points.count - 1, lowest: 41, highest: 60) == "12:00 至今平均 48°，最低 41°"); #expect(m.rest(3, lowest: 9, highest: 50) == "当天平均 40 W，最低 9 W" && m.rest(29, lowest: nil, highest: nil) == "今天平均 40 W")
-        #expect(y.rest(3, lowest: 50, highest: 99) == "当周平均 40%，最高 99%", "电池看的是最低，另一头是最高")
+        let now = at(12, 22, 15, 26), w = record(.cpuTemperature, .week, first: old, now: now) { _ in 60 }, m = record(.power, .month, first: old, now: now) { _ in 50 }, y = record(.battery, .own, first: old, now: now) { _ in 50 }
+        #expect(w.rest(3) == "4 小时平均 48°，最低 30°" && w.rest(w.points.count - 1) == "12:00 至今平均 48°，最低 30°"); #expect(m.rest(3) == "当天平均 40 W，最低 25 W" && m.rest(29) == "今天平均 40 W，最低 25 W")
+        #expect(y.rest(3) == "当周平均 40%，最高 75%", "电池看的是最低，另一头是最高")
+        // 从现在往回数满的，头一格从中间开始：写从几点到几点
+        #expect(record(.power, at: .last(Own(37, .hour)), first: old, now: now) { _ in 50 }.rest(0) == "2:26 至 4:00平均 40 W，最低 25 W")
     }
 
     // MARK: 曲线上的点
@@ -215,19 +238,24 @@ extension 大窗口 {
             for x in all { #expect(x.x - wide(x.text) / 2 >= free && x.x + wide(x.text) / 2 <= w - wide(L("现在")) - 8, "\(l) \(minutes) \(m) \(all)"); free = x.x + wide(x.text) / 2 + 8; let t = a + Double(x.x / w) * b.timeIntervalSince(a), c = la.dateComponents([.minute, .second], from: t.addingTimeInterval(0.5)); #expect(c.minute! % 5 == 0 && c.second == 0) }
         } } }
     }
-    @Test func 收成小图_保住最高点_从头一条有记录的画起() {
-        let v: [Double?] = [nil, nil, 1, 9, 2, nil, nil, nil, 3, 4, 0]; #expect(thin(v, 3, low: false) == [9, nil, 4] && thin(v, 3, low: true) == [1, nil, 0] && thin(v, 20, low: false) == Array(v.dropFirst(2)))
-        #expect(thin([1, 2, nil, nil], 2, low: false) == [2, 0], "一直没有记录到现在的，末尾落到底"); #expect(thin([nil, nil], 9, low: false) == [0, 0] && thin([5], 9, low: false) == [5, 5]); for n in [36, 61, 82, 721, 1441] { #expect(thin([Double?](repeating: 1, count: n), 36, low: false).allSatisfy { $0 == 1 }) }
+    @Test func 收成小图_保住最高点_换着看各取各的() {
+        func thin(_ v: [Double?], _ n: Int, _ s: Stat, low: Bool = false) -> [Double?] { BigWindow.thin(v.map { $0.map { .init(time: old, value: $0, average: $0 + 1, other: $0 + 2) } }, n, s, low: low) }
+        let v: [Double?] = [nil, nil, 1, 9, 2, nil, nil, nil, 3, 4, 0]; #expect(thin(v, 3, .high) == [1, 9, 4] && thin(v, 3, .average) == [2, 6.5, 10 / 3] && thin(v, 3, .low) == [3, 4, 2], "平时头一个数是最高的，另一头是最低的"); #expect(thin(v, 3, .low, low: true) == [1, 2, 0] && thin(v, 3, .high, low: true) == [3, 11, 6], "电池反过来")
+        #expect(thin(v, 20, .high) == v && thin([1, 2, nil, nil], 2, .high) == [2, nil] && thin([nil, nil], 9, .high) == [nil, nil] && thin([5], 9, .high) == [5, 5] && thin([], 9, .high) == []); for n in [36, 61, 82, 721, 1441] { #expect(thin([Double?](repeating: 1, count: n), 36, .high).allSatisfy { $0 == 1 }) }
     }
 
     // MARK: 时刻怎么说
 
-    @Test func 时刻和时长怎么说() {
-        let c = Calendar.current, now = c.date(bySettingHour: 15, minute: 26, second: 0, of: Date())!, yesterday = c.date(byAdding: .day, value: -1, to: now)!, old = c.date(byAdding: .day, value: -2, to: now)!
-        #expect(When.day(now, now: now) == L("今天") && When.day(yesterday, now: now) == L("昨天") && When.day(old, now: now) == Format.date(old).replacing(" ", with: "")); #expect(When.moment(now, now: now) == L("今天") + " " + Format.clock(now))
-        // 一年多以前的，不写哪年就分不清
-        let year = c.component(.year, from: now), last = c.date(byAdding: .day, value: -400, to: now)!; #expect(When.day(last, now: now).hasPrefix("\(c.component(.year, from: last))年") && !When.day(c.date(byAdding: .day, value: -360, to: now)!, now: now).contains("年") && When.year(now) == "\(year)年")
-        #expect(When.brief(old, now: now) == When.moment(old, now: now) && When.brief(last, now: now) == When.day(last, now: now), "一年多以前的不写几点")
+    /// 今年的不写年份，去年和更早的写。昨天就写昨天，过了年也一样
+    @Test func 哪天哪一刻怎么说() {
+        let now = at(12, 22, 15, 26), new = at(1, 1, 9), last = at(1, 1) - 3600; func day(_ t: Date, _ n: Date) -> String { When.day(t, now: n, calendar: la) }
+        #expect([now, at(12, 21, 3), at(12, 20), at(1, 1)].map { day($0, now) } == [L("今天"), L("昨天"), "12月20日", "1月1日"] && day(last, now) == "2025年12月31日"); #expect(day(last, new) == L("昨天") && day(last - 86_400, new) == "2025年12月30日")
+        #expect(When.moment(at(5, 4, 8, 5), now: now, calendar: la) == "5月4日 8:05" && When.moment(last, now: now, calendar: la) == "2025年12月31日 23:00" && When.brief(last, now: now, calendar: la) == "2025年12月31日" && When.brief(at(5, 4, 8), now: now, calendar: la) == "5月4日 8:00" && When.brief(last, now: new, calendar: la) == "昨天 23:00", "窄的地方，写了年份就不写几点")
+        // 点进去以后，标题上有哪年、哪天了
+        #expect(When.moment(last, now: now, calendar: la, in: .inside) == "12月31日 23:00" && When.brief(last, now: now, calendar: la, in: .inside) == "12月31日 23:00" && When.moment(last, now: now, calendar: la, in: .day) == "23:00"); #expect(When.till(last, last + 1800, now: now, calendar: la, in: .day) == "23:00 到 23:30" && When.till(last, last + 3600, now: now, calendar: la, in: .day) == "23:00 到 24:00" && When.till(last - 86_400, last, now: now, calendar: la, in: .inside) == "12月30日 23:00 到 12月31日 23:00")
+        #expect(When.year(now, calendar: la) == "2026年")
+    }
+    @Test func 时长怎么说() {
         func long(_ minutes: Double) -> String { When.long(minutes * 60).text }
         #expect(long(0) == "0 分钟" && long(29) == "29 分钟" && long(59.6) == "1 小时" && long(60) == "1 小时" && long(85) == "1 小时 25 分" && long(47 * 60) == "47 小时" && long(50 * 60) == "2 天 2 小时" && long(72 * 60) == "3 天")
         #expect(long(1 / 60) == "<1 分钟" && long(0.99) == "<1 分钟" && long(1) == "1 分钟", "有过，就不能写 0")
@@ -254,14 +282,23 @@ extension 大窗口 {
     /// 横轴上的字：不管几点、哪种语言、一根管多久，谁也不挨着谁；最后那个（现在、今天、这周）一直在
     @Test(arguments: [Language.zh, .en]) func 图下面的字不叠_也不出去(_ l: Language) throws {
         try speak(l); defer { Tongue.use(.zh) }; let c = HistoryChart(ink: light), here = Calendar.current; var most = 0
-        for (p, back) in [(Period.hour, 400.0), (.day, 400), (.week, 0.2), (.week, 1.4), (.week, 1.6), (.week, 3), (.week, 5.2), (.week, 6.7), (.week, 400), (.month, 8), (.month, 400), (.year, 40), (.year, 60), (.year, 400), (.all, 400), (.all, 1000), (.all, 3650)] {
-            for m in stride(from: 3, to: back > 9 && p != .hour && p != .day ? 366 * 1440 : 1440, by: back > 9 && p != .hour && p != .day ? 17 * 1440 + 97 : 131) {
+        for (p, back) in [(Period.hours, 400.0), (.day, 400), (.week, 0.2), (.week, 1.4), (.week, 1.6), (.week, 3), (.week, 5.2), (.week, 6.7), (.week, 400), (.month, 8), (.month, 400), (.own, 40), (.own, 60), (.own, 400), (.all, 400), (.all, 1000), (.all, 3650)] {
+            let isLong = back > 9 && p != .hours && p != .day
+            for m in stride(from: 3, to: isLong ? 366 * 1440 : 1440, by: isLong ? 17 * 1440 + 97 : 131) {
                 // 头一天开始记以前的几格裁掉，那天可能只剩一两根柱，日子写不下
-                let now = here.startOfDay(for: Date()) + Double(m) * 60, first = now - back * 86_400; c.show(record(.cpu, p, first: first, now: now, calendar: here) { p == .week && $0 < first ? nil : 9 }); let (axis, scale, last) = marks(c)
-                #expect(zip(axis, axis.dropFirst()).allSatisfy { $1.minX - $0.maxX >= 4 } && axis[0].minX >= -4 && axis.last!.maxX <= 494, "\(l) \(p) \(back) 零点过 \(m) 分：\(axis)"); #expect((last == L("现在") ? axis.last!.maxX > 480 : [L("今天"), L("本周"), L("本月")].contains(last)) && scale.count == 6 && scale.allSatisfy { $0.minX >= 494 && $0.maxX <= 529 }, "\(last) \(axis.last!) \(scale)"); most = max(most, axis.count)
+                let now = here.startOfDay(for: Date()) + Double(m) * 60, first = now - back * 86_400, r = record(.cpu, p, first: first, now: now, calendar: here) { p == .week && $0 < first ? nil : 9 }; c.show(r); let (axis, scale, last) = marks(c)
+                #expect(zip(axis, axis.dropFirst()).allSatisfy { $1.minX - $0.maxX >= 4 } && axis[0].minX >= -4 && axis.last!.maxX <= 494, "\(l) \(p) \(back) 零点过 \(m) 分：\(axis)"); #expect((last == L("现在") ? axis.last!.maxX > 480 : r.shape == .months ? r.names.last?.text == last : [L("今天"), L("本周")].contains(last)) && scale.count == 6 && scale.allSatisfy { $0.minX >= 494 && $0.maxX <= 529 }, "\(last) \(axis.last!) \(scale)"); most = max(most, axis.count)
             }
         }
         #expect(most >= 9)
+        // 点进去的：哪个月、从几号起的哪一周、哪一天，记了多久的也一样
+        for d in stride(from: 0, through: 400, by: 13) {
+            let now = here.startOfDay(for: Date()) + Double(d * 97 % 1440) * 60 + 180, t = here.startOfDay(for: now - Double(d) * 86_400), week = min(now, t + 6 * 86_400), month = here.dateInterval(of: .month, for: t)!
+            for p in [Part(.day, t, t), Part(.month, month.start, min(now, month.end - 60))] + (here.isDate(week, inSameDayAs: t) ? [] : [Part(.week, t, week)]) {
+                c.show(record(.cpu, at: .part(p), first: now - 500 * 86_400, now: now, calendar: here) { _ in 9 }); let (axis, _, last) = marks(c)
+                #expect(zip(axis, axis.dropFirst()).allSatisfy { $1.minX - $0.maxX >= 4 } && axis[0].minX >= -4 && axis.last!.maxX <= 494 && (p.kind != .day || last == (d == 0 ? L("现在") : "24:00")), "\(l) \(p.name(now: now)) \(last) \(axis)")
+            }
+        }
     }
     /// 一年多以前的那次带着年份，软件名也得写全，别只剩一个 S
     @Test(arguments: [Language.zh, .en]) func 最高的几次_带上年份也写得下是谁(_ l: Language) throws {
@@ -287,13 +324,13 @@ extension 大窗口 {
     /// 暂停了、常驻程序没开着：线贴着底边走到现在，停上去写到现在
     @Test func 后来一直没有记录的_写到现在() {
         let now = at(12, 22, 15, 26), c = HistoryChart(ink: light); c.show(record(.power, .day, first: at(12, 22, 8), now: now) { $0 >= at(12, 22, 13) ? nil : 9 }); #expect(tip(c, 480) == ["没有记录", "今天 13:00 至今"])
-        // 这一小时里一条都没有，以前有过
-        c.show(record(.power, .hour, first: at(12, 1), now: now) { _ in nil }); #expect(tip(c, 200) == ["没有记录", "今天 14:26 至今"] && c.accessibilityValue() as? String == "没有记录")
+        // 这六小时里一条都没有，以前有过
+        c.show(record(.power, .hours, first: at(12, 1), now: now) { _ in nil }); #expect(tip(c, 200) == ["没有记录", "今天 9:26 至今"] && c.accessibilityValue() as? String == "没有记录")
     }
     @Test func 停在柱上写三行_没有记录的写从哪天到哪天() {
-        let now = at(12, 22, 15, 26), c = HistoryChart(ink: light); c.ends = { _ in (41, 60) }; c.who = { _ in "甲" }
-        c.show(record(.cpuTemperature, .month, first: old, now: now) { t in t >= at(12, 10) && t < at(12, 13) ? nil : t == at(12, 20) ? 97 : 60 }); let slot = room(c) / CGFloat(30)
-        #expect(tip(c, slot * 27.5) == ["97°很高", "12月20日 0:00，甲", "当天平均 78°，最低 41°"] && tip(c, slot * 18.5) == ["没有记录", "12月10日 到 12月12日"], "\(tip(c, slot * 27.5)) \(tip(c, slot * 18.5))")
+        let now = at(12, 22, 15, 26), c = HistoryChart(ink: light); c.who = { _ in "甲" }
+        c.show(record(.cpuTemperature, .month, first: old, now: now) { t in t >= at(12, 10) && t < at(12, 13) ? nil : t == at(12, 20) ? 96 : 60 }); let slot = room(c) / CGFloat(30)
+        #expect(tip(c, slot * 27.5) == ["96°很高", "12月20日 0:00，甲", "当天平均 77°，最低 48°"] && tip(c, slot * 18.5) == ["没有记录", "12月10日 到 12月12日"], "\(tip(c, slot * 27.5)) \(tip(c, slot * 18.5))")
         // 小卡不出图：最右边那根往左放
         c.point(488); let t = c.subviews[1].subviews[0]; #expect(t.frame.maxX <= 492 && t.frame.minX >= 0); c.point(2); #expect(t.frame.minX >= 0 && t.frame.maxX <= 492)
     }
@@ -302,6 +339,15 @@ extension 大窗口 {
         let now = at(12, 22, 15, 26), c = HistoryChart(ink: light), w = record(.cpu, .week, first: old, now: now) { _ in 9 }; c.show(w)
         func bold() -> [String] { c.subviews[0].layer!.sublayers!.compactMap { $0 as? TextLine }.filter { ($0.isBold) }.map { text($0) } }
         #expect(bold().isEmpty); c.select(w.points[8]); #expect(bold() == ["12月17日"]); c.select(w.points.last!); #expect(bold() == ["今天"]); c.select(nil); #expect(bold().isEmpty)
+    }
+    /// 没有记录的柱也点得中：圈落在底边，说是哪一格；键盘从它那儿接着走，还是跳过没有记录的
+    @Test func 点中没有记录的一根() {
+        let now = at(12, 22, 15, 26), c = HistoryChart(ink: light); var picked: HistorySpan.Point?, void: Date?; c.onPick = { [unowned c] in picked = $0; void = nil; c.select($0) }; c.onVoid = { [unowned c] in picked = nil; void = $0; c.select(nil, void: $0) }
+        c.show(record(.cpu, .month, first: old, now: now) { t in t >= at(12, 10) && t < at(12, 13) ? nil : 9 }); let slot = room(c) / CGFloat(30); func bold() -> [String] { c.subviews[0].layer!.sublayers!.compactMap { $0 as? TextLine }.filter { ($0.isBold) }.map { text($0) } }
+        c.choose(slot * 18.5); #expect(void == at(12, 11) && picked == nil && c.accessibilityValue() as? String == "没有记录，12月11日"); key(123, c); #expect(picked?.time == at(12, 9) && void == nil); c.choose(slot * 18.5); key(124, c); #expect(picked?.time == at(12, 13))
+        c.choose(slot * 15.5); #expect(picked?.time == at(12, 8) && bold() == ["12月8日"])
+        // 曲线上断开的那一截点不中
+        c.show(record(.cpu, .day, first: at(12, 22, 8), now: now) { t in t >= at(12, 22, 10) && t < at(12, 22, 12) ? nil : 9 }); picked = nil; void = nil; c.choose(room(c) * 0.4); #expect(picked == nil && void == nil); c.choose(room(c) * 0.1); #expect(picked != nil)
     }
     @Test func 键盘挨个走_没有记录的跳过去() {
         let now = at(12, 22, 15, 26), c = HistoryChart(ink: light); var picked: HistorySpan.Point?; c.onPick = { [unowned c] in picked = $0; c.select($0) }
@@ -442,17 +488,17 @@ extension 大窗口 {
 
 extension 大窗口 {
 @Suite final class 历史页 {
-    private let file = FileManager.default.temporaryDirectory.appending(path: "fastpeek-window-\(UUID().uuidString)"), feed = Feed(machine: Sheet.mac)
-    private let now = Calendar.current.date(bySettingHour: 15, minute: 40, second: 0, of: Date())!
+    let file = FileManager.default.temporaryDirectory.appending(path: "fastpeek-window-\(UUID().uuidString)"), feed = Feed(machine: Sheet.mac)
+    let now = Calendar.current.date(bySettingHour: 15, minute: 40, second: 0, of: Date())!
     /// 上一次造的那个库
-    private var book: History!, help = HistoryHelp()
+    var book: History!, help = HistoryHelp()
     init() { try! FileManager.default.createDirectory(at: file, withIntermediateDirectories: true) }
     deinit { History.back.sync {}; try? FileManager.default.removeItem(at: file) }
 
     /// 头一次打开看 look 那一样。minutes 分钟的记录，temperature 给每一分钟的温度，nil 是那一分钟没有记录。with 是再改些什么
-    private func pane(_ minutes: Int, look: Metric = .cpuTemperature, settings: Settings = Settings(), _ temperature: (Int) -> Double? = { _ in 45 }, with: (inout Snapshot, Int) -> Void = { _, _ in }) -> HistoryPane {
+    func pane(_ minutes: Int, look: Metric = .cpuTemperature, settings: Settings = Settings(), _ temperature: (Int) -> Double? = { _ in 45 }, with: (inout Snapshot, Int) -> Void = { _, _ in }) -> HistoryPane {
         // 别的测试留下的不要。不能放在 init 里：几条测试的 init 会先一起跑完
-        HistoryPane.kept = (Kind(look), look, .day, nil); HistoryPane.isSeeking = false; HistoryPane.scrolled = 0
+        clean(look)
         let h = History(path: file.appending(path: UUID().uuidString).path, readOnly: false), base = Sheet.full()
         func snap(_ m: Int) -> Snapshot { var s = base; s.time = now - Double(m) * 60; s.cpu.temperature = temperature(m); s.cpu.user = 15; s.cpu.system = 5; with(&s, m); return s }
         for m in (0..<minutes).reversed() where temperature(m) != nil {
@@ -460,19 +506,20 @@ extension 大窗口 {
         }
         h.flush(); let s = snap(0); feed.load(s, trail: Trail(), procs: Procs(), day: h.today(now: s.time)); book = h; return again(settings)
     }
+    func clean(_ look: Metric = .cpuTemperature) { HistoryPane.forget(); HistoryPane.kept.kind = Kind(look); HistoryPane.kept.metric = look; HistoryPane.isSeeking = false }
     /// 照同一个库再搭一遍，和换深浅色、换语言时一样
-    private func again(_ settings: Settings = Settings()) -> HistoryPane { let p = HistoryPane(feed: feed, ink: light, store: SettingsStore(inMemory: settings), history: book, help: help); p.refresh(feed); return p }
-    private func chart(_ p: NSView) -> HistoryChart { all(p).compactMap { $0 as? HistoryChart }[0] }
-    private func side(_ p: NSView) -> HistorySide { all(p).compactMap { $0 as? HistorySide }[0] }
-    private func said(_ v: NSView) -> String { v.accessibilityValue() as? String ?? "" }
+    func again(_ settings: Settings = Settings()) -> HistoryPane { let p = HistoryPane(feed: feed, ink: light, store: SettingsStore(inMemory: settings), history: book, help: help); p.refresh(feed); return p }
+    func chart(_ p: NSView) -> HistoryChart { all(p).compactMap { $0 as? HistoryChart }[0] }
+    func side(_ p: NSView) -> HistorySide { all(p).compactMap { $0 as? HistorySide }[0] }
+    func said(_ v: NSView) -> String { v.accessibilityValue() as? String ?? "" }
     /// 正画着哪一样
-    private func title(_ p: NSView) -> String { (chart(p).accessibilityLabel() ?? "").components(separatedBy: "，")[0] }
+    func title(_ p: NSView) -> String { (chart(p).accessibilityLabel() ?? "").components(separatedBy: "，")[0] }
     /// 看得见的、点不了的一句句话：大数那几行、谁在占
-    private func texts(_ p: NSView) -> [String] { all(p).filter { $0.isAccessibilityElement() && !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityRole() == .staticText }.map(said) }
-    private func big(_ p: NSView) -> String { texts(p).first { $0.contains("平均 ") } ?? "" }
+    func texts(_ p: NSView) -> [String] { all(p).filter { $0.isAccessibilityElement() && !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityRole() == .staticText }.map(said) }
+    func big(_ p: NSView) -> String { texts(p).first { $0.contains("平均 ") } ?? "" }
     /// 右边那一栏里叫这个名字的一行
-    private func row(_ name: String, in p: NSView) -> NSView? { all(side(p)).first { ($0.accessibilityLabel() ?? said($0)).hasPrefix(name + "，") } }
-    private func tiles(_ p: NSView) -> [NSView] { all(p).filter { $0.frame.height == 96 && $0.accessibilityRole() == .radioButton } }
+    func row(_ name: String, in p: NSView) -> NSView? { all(side(p)).first { ($0.accessibilityLabel() ?? said($0)).hasPrefix(name + "，") } }
+    func tiles(_ p: NSView) -> [NSView] { all(p).filter { $0.frame.height == 96 && $0.accessibilityRole() == .radioButton } }
 
     // MARK: 一共记了多少
 
@@ -481,11 +528,11 @@ extension 大窗口 {
         for m in 1...3 { var s = feed.now; s.time = now + Double(m) * 60; s.cpu.temperature = 45; book.add(s); feed.push(s) }; book.flush(); p.refresh(feed)
         #expect(!words(p).contains("没有记录") && !tiles(p).contains(where: \.isHidden) && said(chart(p)).hasPrefix("45°") && words(p).contains { $0.contains("记录始于 ") })
     }
-    /// 一小时、一天、一周、一月、一年，刚装好、几个小时、断断续续两天：八类都画得出，说的都对得上
-    @Test func 五段时间八类都画得出() {
+    /// 六小时、一天、一周、一月、全部、自定义，刚装好、几个小时、断断续续两天：八类都画得出，说的都对得上
+    @Test func 六段时间八类都画得出() {
         for n in [2, 300, 2990] {
             let p = pane(n) { n > 2000 && (900..<1500).contains($0) ? nil : 45 }; #expect(tiles(p).count == 8)
-            #expect(find(Period.all.name, .radioButton, in: p) == nil, "记够一年才有“全部”"); for period in Period.allCases where period != .all { press(period.name, .radioButton, in: p); #expect(value(period.name, .radioButton, in: p) == 1); for k in Kind.allCases {
+            #expect(find("1 小时", .radioButton, in: p) == nil && find("1 年", .radioButton, in: p) == nil, "一小时、一年拿掉了"); for period in Period.allCases { press(period.name, .radioButton, in: p); #expect(value(period.name, .radioButton, in: p) == 1); for k in Kind.allCases {
                 press(k.name, .radioButton, in: p); #expect(HistoryPane.kept.metric == k.main && title(p) == Reading(k.main, feed.now, feed.machine).name && !said(chart(p)).contains("没有记录") && value(k.name, .radioButton, in: p) == 1 && big(p).contains("平均 "), "\(n) \(period) \(k)")
                 for x in stride(from: 0, to: 528, by: 44) { chart(p).point(CGFloat(x)) }
             } }
@@ -493,7 +540,7 @@ extension 大窗口 {
     }
     /// 没记满一天半，按哪一段都是同一条曲线，说从哪开始记的
     @Test func 才记了几个小时_哪一段都画曲线() {
-        let p = pane(300); for period in Period.allCases where period != .hour && period != .all { press(period.name, .radioButton, in: p); #expect(words(p).contains("记录始于 今天 10:41"), "\(period)") }; press(Period.hour.name, .radioButton, in: p); #expect(!words(p).contains { $0.contains("记录始于") })
+        let p = pane(300); for period in Period.allCases { press(period.name, .radioButton, in: p); #expect(words(p).contains("记录始于 今天 10:41"), "\(period)") }; let r = pane(400); #expect(words(r).contains("记录始于 今天 9:01")); press(Period.hours.name, .radioButton, in: r); #expect(!words(r).contains { $0.contains("记录始于") })
         let q = pane(2990); press(Period.month.name, .radioButton, in: q); #expect(words(q).contains { $0.hasPrefix("每 2 小时一柱，取最高值。") && $0.contains("记录始于 ") }, "\(words(q))"); press("电池", .radioButton, in: q); #expect(words(q).contains { $0.hasPrefix("每 2 小时一柱，取最低值。") })
     }
     @Test func 没有电池的机型不列电池() {
@@ -506,18 +553,23 @@ extension 大窗口 {
         for m in 1...2 { var s = feed.now; s.time = now + Double(m) * 60; feed.push(s); book.add(s) }; book.flush(); p.refresh(feed); #expect(said(chart(p)).hasPrefix("45°"))
     }
 
+    /// 一直保留
+    static let forever: Settings = { var s = Settings(); s.keep = KeepSpan(0); return s }()
     /// 每天记一笔，一共 days 天。留多久不限，不然一写就清掉了
-    private func long(_ days: Int, _ settings: Settings = Settings()) -> HistoryPane {
-        HistoryPane.kept = (.temperature, .cpuTemperature, .day, nil); HistoryPane.isSeeking = false; HistoryPane.scrolled = 0; let h = History(path: file.appending(path: UUID().uuidString).path, readOnly: false); h.days = [:]
-        for d in (0..<days).reversed() { var s = Sheet.full(); s.time = now - Double(d) * 86_400; s.cpu.temperature = d == 500 ? 99 : 45; h.add(s); var a = Proc(id: 1, name: "甲"); a.watts = 9; var p = Procs(); p.time = s.time; p.all = [a]; h.add(p) }
+    func long(_ days: Int, _ settings: Settings = 历史页.forever) -> HistoryPane { library((0..<days).reversed().map { (now - Double($0) * 86_400, $0 == 500 ? 99 : 45) }, settings) }
+    /// 照给的时刻和温度造一个库，从早到晚。with 是再改些什么
+    func library(_ list: [(time: Date, temperature: Double)], _ settings: Settings = 历史页.forever, with: (inout Snapshot) -> Void = { _ in }) -> HistoryPane {
+        clean(); let h = History(path: file.appending(path: UUID().uuidString).path, readOnly: false); h.days = [:]
+        for x in list { var s = Sheet.full(); s.time = x.time; s.cpu.temperature = x.temperature; with(&s); h.add(s); var a = Proc(id: 1, name: "甲"); a.watts = 9; var p = Procs(); p.time = s.time; p.all = [a]; h.add(p) }
         h.flush(); var s = Sheet.full(); s.time = now; s.cpu.temperature = 45; feed.load(s, trail: Trail(), procs: Procs(), day: h.today(now: now)); book = h; return again(settings)
     }
-    @Test func 记得比一年长_多一个全部() {
-        let p = long(800); press(Period.all.name, .radioButton, in: p); #expect(HistoryPane.kept.period == .all && value(Period.all.name, .radioButton, in: p) == 1 && words(p).contains { $0.hasPrefix("每月一柱，取最高值。") && $0.contains("记录始于 ") && !$0.contains(":") }, "一年多以前的不写几点：\(words(p))")
+    @Test func 记得比一年长_全部是一月一柱() {
+        let p = long(800); press(Period.all.name, .radioButton, in: p); #expect(HistoryPane.kept.period == .all && value(Period.all.name, .radioButton, in: p) == 1 && words(p).contains { $0.hasPrefix("每月一柱，取最高值。") && $0.contains("记录始于 ") && $0.contains("年") && !$0.contains(":") }, "去年和更早的只写到哪天：\(words(p))")
         #expect(said(chart(p)).hasPrefix("99°，") && said(chart(p)).contains("年") && big(p).contains("，历史最高，") && texts(p).contains("甲，9 W")); for x in stride(from: 0, to: 528, by: 11) { chart(p).point(CGFloat(x)) }; for k in Kind.allCases { press(k.name, .radioButton, in: p); #expect(!said(chart(p)).contains("没有记录"), "\(k)") }
-        // 正看着“全部”，期限改短了或者删了：没有这一段了，落到一年。只剩软件排名记得久，不算
-        book.clear(Set(Keep.inHistory).subtracting([.apps])); for m in (0..<3).reversed() { var s = feed.now; s.time = now - Double(m) * 60; book.add(s) }; book.flush(); p.refresh(feed); #expect(HistoryPane.kept.period == .year && find(Period.all.name, .radioButton, in: p) == nil && value(Period.year.name, .radioButton, in: p) == 1)
-        #expect(find(Period.all.name, .radioButton, in: long(360)) == nil)
+        // 正看着“全部”，删了：还是“全部”，照剩下的画
+        book.clear(Set(Keep.inHistory).subtracting([.apps])); for m in (0..<3).reversed() { var s = feed.now; s.time = now - Double(m) * 60; book.add(s) }; book.flush(); p.refresh(feed); #expect(HistoryPane.kept.period == .all && value(Period.all.name, .radioButton, in: p) == 1 && !words(p).contains { $0.contains("一柱") })
+        // 留一年的：过了期还没清掉的不算，一周一柱
+        let q = long(368, Settings()); press(Period.all.name, .radioButton, in: q); #expect(words(q).contains { $0.hasPrefix("每周一柱，取最高值。") }, "\(words(q))")
     }
 
     // MARK: 只删了一类
@@ -577,11 +629,11 @@ extension 大窗口 {
     }
     @Test func 点中的那一刻_重搭还在_换着看就不留了() {
         let p = pane(300) { $0 == 100 ? 99 : 45 }; for _ in 0..<5 { key(123, chart(p)) }; let picked = said(chart(p)); #expect(picked.hasPrefix("45°") && said(chart(again())) == picked)
-        let q = again(); press(Period.hour.name, .radioButton, in: q); #expect(said(chart(q)) != picked)
-        // 一小时里点的，一天里也有这一刻，照样不留
+        let q = again(); press(Period.hours.name, .radioButton, in: q); #expect(said(chart(q)) != picked)
+        // 六小时里点的，一天里也有这一刻，照样不留
         key(123, chart(q)); press(Period.day.name, .radioButton, in: q); #expect(said(chart(q)).hasPrefix("99°"))
-        // 一小时里点的那一刻，过一会儿就走出这一小时了
-        press(Period.hour.name, .radioButton, in: q); key(115, chart(q)); let first = said(chart(q)); #expect(said(chart(again())) == first)
+        // 六小时里点的那一刻，过一会儿就走出这六小时了
+        let r = pane(400); press(Period.hours.name, .radioButton, in: r); key(115, chart(r)); let first = said(chart(r)); #expect(said(chart(again())) == first)
         var s = feed.now; s.time += 300; feed.push(s); book.add(s); book.flush(); #expect(said(chart(again())) != first)
     }
     /// 右边一样样的数每秒都变，左边不用跟着重画；过了几分钟等不来新的（暂停了），也要重画，右边那头走到了现在
@@ -594,18 +646,19 @@ extension 大窗口 {
     /// 换的是整个进程的时区，别的测试会跟着歪：平时跳过，名字里带“单独跑”的由 tests.sh 另起一趟
     @MainActor @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["FP_ALONE"] == "1")) struct 主时区_单独跑 {
         /// 装成电脑在 here，主时区选了 home，空的是跟着系统
-        private func move(_ here: String, _ home: City?) -> Settings { setenv("TZ", here, 1); NSTimeZone.resetSystemTimeZone(); var s = Settings(); s.homeCity = home; HomeZone.use(s); return s }
-        private let shanghai = City("Asia/Shanghai"), beijing = City("Asia/Shanghai", name: "北京"), la = "America/Los_Angeles"
+        func move(_ here: String, _ home: City?) -> Settings { setenv("TZ", here, 1); NSTimeZone.resetSystemTimeZone(); var s = Settings(); s.homeCity = home; HomeZone.use(s); return s }
+        let shanghai = City("Asia/Shanghai"), beijing = City("Asia/Shanghai", name: "北京"), la = "America/Los_Angeles"
 
-        @Test func 两边的钟不一样_标题旁边写照哪儿的时间() throws {
-            var s = move(la, shanghai); let t = 历史页(); func note(_ p: NSView) -> [String] { words(p).filter { $0.hasPrefix("按") && $0.hasSuffix("时间") } }
-            #expect(note(t.pane(30, settings: s)) == ["按上海时间"]); let none = t.pane(0, settings: s); #expect(note(none) == ["按上海时间"] && words(none).contains("没有记录"))
-            for (here, home, say) in [(la, beijing, ["按北京时间"]), (la, nil, []), (la, City("America/Tijuana"), []), ("Asia/Shanghai", beijing, []), ("Asia/Shanghai", City("Asia/Singapore"), []), (la, City("Etc/GMT-8"), ["按 GMT+8 时间"])] as [(String, City?, [String])] { s = move(here, home); #expect(note(t.again(s)) == say, "\(here) \(say)") }
+        @Test func 两边的钟不一样_时刻后面写是哪儿的时间() throws {
+            var s = move(la, shanghai); let t = 历史页(); /// 大数的时刻后面写的
+            func note(_ p: NSView) -> [String] { words(p).filter { $0.contains(":") && $0.hasSuffix("时间") }.map { String($0[$0.range(of: #"\d+:\d\d"#, options: .regularExpression)!.upperBound...]) } }
+            #expect(note(t.pane(30, settings: s)) == ["上海时间"]); let none = t.pane(0, settings: s); #expect(!words(none).contains { $0.contains("时间") } && words(none).contains("没有记录")); _ = t.pane(30, settings: s)
+            for (here, home, say) in [(la, beijing, ["北京时间"]), (la, nil, []), (la, City("America/Tijuana"), []), ("Asia/Shanghai", beijing, []), ("Asia/Shanghai", City("Asia/Singapore"), []), (la, City("Etc/GMT-8"), ["GMT+8 时间"])] as [(String, City?, [String])] { s = move(here, home); #expect(note(t.again(s)) == say, "\(here) \(say)") }
             // 开着的时候哪边换了夏令时：凤凰城不换，夏天和洛杉矶一样，冬天快一个小时
-            s = move(la, City("America/Phoenix")); let p = t.again(s); let year = Calendar.current.component(.year, from: t.now); for (after, month, say) in [(1, 7, []), (1, 12, ["按凤凰城时间"]), (2, 7, [])] as [(Int, Int, [String])] { var n = t.feed.now; n.time = Calendar.current.date(from: DateComponents(year: year + after, month: month, day: 5, hour: 9))!; t.feed.push(n); p.refresh(t.feed); #expect(note(p) == say, "\(month) 月") }
-            // 最长的城市名也写得全，不压到右边那排按钮
+            s = move(la, City("America/Phoenix")); let p = t.again(s); let year = Calendar.current.component(.year, from: t.now); for (after, month, say) in [(1, 7, []), (1, 12, ["凤凰城时间"]), (2, 7, [])] as [(Int, Int, [String])] { var n = t.feed.now; n.time = Calendar.current.date(from: DateComponents(year: year + after, month: month, day: 5, hour: 9))!; for m in [2.0, 1, 0] { var x = n; x.time = n.time - m * 60; t.book.add(x) }; t.book.flush(); t.feed.push(n); p.refresh(t.feed); #expect(note(p) == say, "\(month) 月") }
+            // 最长的城市名也写得全，不压到右边那两个数
             for l in [Language.zh, .en] {
-                try speak(l); defer { Tongue.use(.zh) }; let long = TimeZone.knownTimeZoneIdentifiers.map { City($0) }.max { WorldClock.name($0).count < WorldClock.name($1).count }!, q = t.long(800, move(long.zone.hasPrefix("Asia/") ? la : "Asia/Shanghai", long)); #expect(words(q).contains { $0.contains(WorldClock.name(long)) && !$0.hasSuffix("…") }, "\(words(q).prefix(4))")
+                try speak(l); defer { Tongue.use(.zh) }; let long = TimeZone.knownTimeZoneIdentifiers.map { City($0) }.max { WorldClock.name($0).count < WorldClock.name($1).count }!, q = t.long(800, move(long.zone.hasPrefix("Asia/") ? la : "Asia/Shanghai", long)); #expect(words(q).contains { $0.contains(WorldClock.name(long)) && !$0.hasSuffix("…") }, "\(words(q))")
             }
         }
         /// 电脑带到了洛杉矶、主时区选着上海，和电脑就在上海，写出来的一个字都不差：八类、六段、停上去的、右边那一栏
@@ -619,12 +672,12 @@ extension 大窗口 {
                 return out
             }
             for make in [{ t.long(800) }, { t.pane(2990) { $0 % 700 == 0 ? 99 : 45 } }] {
-                _ = move("Asia/Shanghai", nil); _ = make(); let home = say("Asia/Shanghai", nil), away = say(la, shanghai).map { $0 == "按上海时间" ? "" : $0 }; #expect(home.count > 900 && away == home, "\(zip(home, away).filter { $0 != $1 }.prefix(5))"); #expect(say(la, nil) != home, "跟着系统就写洛杉矶的")
+                _ = move("Asia/Shanghai", nil); _ = make(); let home = say("Asia/Shanghai", nil), away = say(la, shanghai).map { $0.replacing(" 上海时间", with: "").replacing("上海时间", with: "") }; #expect(home.count > 900 && away == home, "\(zip(home, away).filter { $0 != $1 }.prefix(5))"); #expect(say(la, nil) != home, "跟着系统就写洛杉矶的")
             }
         }
         /// 一天一根的柱照新的零点重分。洛杉矶那天最高的那根，到了上海多半和别的并在一天里
         @Test func 换了主时区重搭_停在原处_没有了的那根回到最高() {
-            let s = move(la, nil), t = 历史页(), here = Calendar.current; HistoryPane.kept = (.temperature, .cpuTemperature, .month, nil); HistoryPane.isSeeking = false; HistoryPane.scrolled = 0
+            let s = move(la, nil), t = 历史页(), here = Calendar.current; t.clean(); HistoryPane.kept.period = .month
             // 往前第几天、几点，多少度。平时 45
             func at(_ back: Int, _ hour: Int) -> Date { here.date(bySettingHour: hour, minute: 10, second: 0, of: t.now - Double(back) * 86_400)! }
             let high = [at(10, 20): 60.0, at(9, 3): 70, at(9, 22): 80, at(6, 12): 65, at(3, 12): 90, at(2, 3): 88, at(15, 12): 85], h = History(path: t.file.appending(path: "h").path, readOnly: false); h.days = [:]
@@ -636,7 +689,7 @@ extension 大窗口 {
             // 60 度那根在上海和 70 度的是同一天，没有了；65 度的还是那天最高；88 度和 90 度的也并在一天，可它是最高的三次之一
             for (back, hour, v, left) in [(10, 20, 60, 90), (6, 12, 65, 65), (2, 3, 88, 88)] {
                 let from = at(back, hour); t.chart(root()).onPick!(h.read([.cpuTemperature], [from, from + 60])[0].points[0]!); #expect(t.said(t.chart(root())).hasPrefix("\(v)°")); t.side(root()).top = 80
-                home(shanghai); let p = root(); #expect(c.window.title == WindowPage.history.name && HistoryPane.kept.period == .month && HistoryPane.kept.metric == .cpuTemperature && value(Period.month.name, .radioButton, in: p) == 1 && t.side(p).top == 80 && words(p).contains("按上海时间"))
+                home(shanghai); let p = root(); #expect(c.window.title == WindowPage.history.name && HistoryPane.kept.period == .month && HistoryPane.kept.metric == .cpuTemperature && value(Period.month.name, .radioButton, in: p) == 1 && t.side(p).top == 80 && words(p).contains { $0.contains("上海时间") })
                 #expect(t.said(t.chart(p)) == "\(left)°，" + When.moment(left == 90 ? at(3, 12) : from, now: t.now) && (HistoryPane.kept.pin == nil) == (left == 90), "\(v)：\(t.said(t.chart(p)))"); home(nil); HistoryPane.kept.pin = nil
             }
             c.window.close()
@@ -727,7 +780,7 @@ extension 大窗口 {
     @Test func 页关了都放掉() {
         let left = NSHashTable<NSView>.weakObjects()
         autoreleasepool {
-            let p = pane(300) { $0 == 100 ? 99 : 45 }; for t in [Period.year, .hour, .day] { press(t.name, .radioButton, in: p) }; for k in Kind.allCases { press(k.name, .radioButton, in: p) }; key(123, chart(p)); chart(p).point(200); p.refresh(feed); all(p).forEach(left.add); #expect(left.count > 40); p.leave()
+            let p = pane(300) { $0 == 100 ? 99 : 45 }; for t in [Period.own, .hours, .day] { press(t.name, .radioButton, in: p) }; for k in Kind.allCases { press(k.name, .radioButton, in: p) }; key(123, chart(p)); chart(p).point(200); p.refresh(feed); all(p).forEach(left.add); #expect(left.count > 40); p.leave()
         }
         #expect(left.allObjects.isEmpty, "\(Set(left.allObjects.map { "\(type(of: $0))" }))")
     }
