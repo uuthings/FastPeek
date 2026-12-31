@@ -582,8 +582,8 @@ extension 上屏的 { @Suite struct 面板开合 {
     /// 鼠标顶到屏幕最上面时，y 正好等于图标的上边。当成点了别处的话，面板先收起，图标接着又把它打开，怎么点都关不掉
     @Test func 点图标不算点别处_顶到最上面也是() async throws {
         _ = NSApplication.shared; guard NSScreen.main != nil else { return }; let panel = make()
-        // 刚建好的图标窗口高是 0，等系统把它摆上去
-        for _ in 0..<60 where panel.icon.anchor?.rect.height == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        // 刚建好的图标窗口高是 0，有了高也可能还没顶到屏幕上边。没到位时它下面那一点在面板里，点了本来就不收，所以等它到位
+        for _ in 0..<100 where panel.icon.anchor.map({ $0.rect.height == 0 || $0.rect.maxY < $0.screen.frame.maxY }) == true { try await Task.sleep(for: .milliseconds(50)) }
         guard let a = panel.icon.anchor, a.rect.height > 0 else { return }; panel.toggle(from: a)
         for y in [a.rect.maxY, a.rect.midY] { panel.clicked(CGPoint(x: a.rect.midX, y: y), on: nil); #expect(panel.isOpen) }
         panel.clicked(CGPoint(x: a.rect.midX, y: a.rect.minY - 1), on: nil); #expect(!panel.isOpen)
