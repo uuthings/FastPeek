@@ -27,7 +27,8 @@ import Testing
         for p in yes { #expect(p.good >= 2 && p.at.count <= 4 && zip(p.at, p.at.dropFirst()).allSatisfy { $1 > $0 }, "\(p.name)：\(p.at)") }; for p in no { #expect(p.at.isEmpty, "\(p.name)：\(p.at)") }
         // 黑屏了没人看；那一块拿掉了；离开那一页了；停了：都不再走。亮回来、刚打开这一项，马上补一次，不等下一秒
         yes[0].feed.dark = true; yes[1].sampler.settings.iconParts = [IconPart(.cpu)]; yes[2].feed.need([], for: yes[2]); yes[3].sampler.stop(); for p in yes { p.at = [] }; await wait(1.2)
-        for p in yes { #expect(p.at.isEmpty, "\(p.name)：\(p.at)") }; yes[0].feed.dark = false; #expect(yes[0].at.count == 1); no[0].sampler.settings.clockSeconds = true; #expect(no[0].at.count == 1)
+        // 拿掉了、离开了的，不读数，钟一分钟拨一次：正好跨过整分的那一下不算
+        for (i, p) in yes.enumerated() { #expect(p.at.allSatisfy { [1, 2].contains(i) && $0.truncatingRemainder(dividingBy: 60) < 1 }, "\(p.name)：\(p.at)") }; yes[0].feed.dark = false; #expect(yes[0].at.count == 1); no[0].sampler.settings.clockSeconds = true; #expect(no[0].at.count == 1)
         for p in yes + no { p.sampler.stop() }
     }
 }

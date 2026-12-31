@@ -113,12 +113,13 @@ func type(_ t: String, _ e: Entry) throws {
         autoreleasepool { let p = ReadsPane(feed: feed, ink: .light, store: store); gone = p }
         #expect(gone == nil); store.edit { $0.off = [.cpu] }
     }
-    /// 设置里没有点进去的二级页：每个按钮、开关点一下，这一块还在原处。会弹存文件的窗、开网页、碰剪贴板、真的去读去压的不点，“检查全部读数”那几个是整个程序一份，别处测
+    /// 设置里没有点进去的二级页：每个按钮、开关点一下，这一块还在原处。会弹存文件的窗、碰剪贴板（本机页每一行点了就复制）、真的去读去压的不点，“检查全部读数”那几个是整个程序一份，别处测
     @Test(arguments: settingPages) func 点哪个按钮都不换掉整页(_ one: WindowPage) throws {
-        let out = ["导出", "导入", "GitHub", "拷贝", "复制", "检查", "重新检查", "查看全部", "收起", "开始", "重新测试"]
+        let was = SelfPane.visit; defer { SelfPane.visit = was }; SelfPane.visit = { _ in }      // 关于页的网址不真打开
+        let out = ["导出", "导入", "拷贝", "复制", "检查", "重新检查", "查看全部", "收起", "开始", "重新测试"]
         func open() throws -> (SettingsPane, [NSView]) {
             let s = SettingsStore(inMemory: Settings()); s.edit { $0.cities = [City("Asia/Tokyo"), City("Europe/London")]; $0.watches = [Watch(.cpu, above: true, 90, minutes: 3)]; $0.islandOn = true; $0.ballOn = true }; let p = try page(one, feed, s)
-            return (p, all(NSView.self, in: p).filter { v in (v is Press || v is Switch) && !(v is Choice) && !v.isHiddenOrHasHiddenAncestor && v.isAccessibilityElement() && !out.contains { v.accessibilityLabel()?.hasPrefix($0) == true } })
+            return (p, all(NSView.self, in: p).filter { v in (v is Press || v is Switch) && !(v is Choice) && !v.isHiddenOrHasHiddenAncestor && v.isAccessibilityElement() && v.accessibilityHelp() != "点击复制" && !out.contains { v.accessibilityLabel()?.hasPrefix($0) == true } })
         }
         let (first, some) = try open(); first.leave(); var hit = 0
         for i in some.indices {
