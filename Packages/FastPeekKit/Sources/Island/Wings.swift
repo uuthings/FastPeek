@@ -34,16 +34,14 @@ struct Wings: Equatable {
         let n = style == .bare && notch != nil ? 0 : style != .apart && notch == nil ? bits.count : (bits.count + 1) / 2
         var a = Array(bits.prefix(n)), b = Array(bits.dropFirst(n)); if fresh { if b.isEmpty { a.append(.fresh) } else { b.append(.fresh) } }
         func long(_ x: [Bit]) -> Double { x.isEmpty ? 0 : x.reduce(pad - 14) { $0 + room($1) + 14 } }
-        var l = long(a), r = long(b)
+        // 连成一条、两边各一块的，两边都有字时一样宽，照宽的那边
+        var l = long(a), r = long(b); if l > 0, r > 0 { l = max(l, r); r = l }
         if let notch {
-            // 连成一条的，两边一样宽
-            if style == .band, l > 0, r > 0 { l = max(l, r); r = l }
             let from = notch.width / 2 + gap; left = Wing(bits: a, x: -from - l, w: l); right = Wing(bits: b, x: from, w: r)
         } else {
-            // 没有刘海，都在正中间。总宽取双数，两头才落在整点上
-            if style == .band { l += 4 }
-            let g = r > 0 ? 8.0 : 0, odd = (l + g + r).truncatingRemainder(dividingBy: 2); if r > 0 { r += odd } else { l += odd }
-            let x = -(l + g + r) / 2; left = Wing(bits: a, x: x, w: l); right = Wing(bits: b, x: x + l + g, w: r)
+            // 没有刘海，都在正中间。总宽取双数，两头才落在整点上：两块一样宽，加上中间的 8 本来就是；只有一块时补齐
+            if style == .band { l += 4 }; if r == 0 { l += l.truncatingRemainder(dividingBy: 2) }
+            let g = r > 0 ? 8.0 : 0, x = -(l + g + r) / 2; left = Wing(bits: a, x: x, w: l); right = Wing(bits: b, x: x + l + g, w: r)
         }
     }
 

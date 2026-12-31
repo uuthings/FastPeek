@@ -12,7 +12,7 @@ private let notch = CGSize(width: 184, height: 32)
 @MainActor @Suite struct 两截怎么摆 {
     @Test func 三种样子多宽() {
         for (wide, notched, flat) in [(false, 356.0, 148.0), (true, 488, 282)] { let a = wings(.band, wide: wide), b = wings(.band, wide: wide, nil); #expect(2 * a.reach == notched && a.left.w == a.right.w && a.left.x == -a.right.end); #expect(b.left.w == flat && b.right.w == 0 && b.left.x == -flat / 2, "没有刘海，中间不留空") }
-        let a = wings(.apart), b = wings(.apart, nil); #expect(a.right.end - a.left.x == 346 && a.right.x == 92 + 8 && a.left.end == -100, "离刘海 8 点"); #expect(b.end - b.left.x == 154 && b.right.x - b.left.end == 8, "并排两小块")
+        let a = wings(.apart), b = wings(.apart, nil); #expect(a.left.w == 82 && a.right.w == 82 && a.right.x == 92 + 8 && a.left.end == -100, "离刘海 8 点"); #expect(b.left.w == 82 && b.right.w == 82 && b.end - b.left.x == 172 && b.right.x - b.left.end == 8, "并排两小块")
         // 图标上写着温度，所以跳过它
         for (wide, w) in [(false, 130.0), (true, 264)] { let c = wings(.bare, wide: wide) { $0.icon = [.temperature] }; #expect(c.left.w == 0 && c.right.w == w && c.right.x == 92 + 12 && !c.right.bits.contains(.item(.temperature)), "都在刘海右边 \(c.right)") }
         #expect(wings(.bare).right.bits == [.item(.temperature), .item(.network)], "图标关着，不跳")

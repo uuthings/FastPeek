@@ -151,6 +151,23 @@ import Testing
             } } } }
         }
     } }
+    /// “两边各一块”两边都有字时一样宽，照宽的那块，新版的小箭头也算在里面；只有一块的照自己的宽。
+    /// 字在自己那块里居中，不出界；离刘海都是 8，没有刘海时两块隔 8、摆在正中间
+    @Test(arguments: [false, true]) func 两边各一块一样宽(_ en: Bool) { speak(english: en) {
+        let all = Rest.Kind.allCases
+        for mask in 1..<(1 << all.count) where mask.nonzeroBitCount <= Rest.most {
+            let some = all.indices.filter { mask >> $0 & 1 == 1 }.map { all[$0] }
+            for rests in some.count > 1 ? [some, some.reversed()] : [some] { for notch in [nil, CGSize(width: 184, height: 32), CGSize(width: 186, height: 32)] { for fresh in [nil, "1.2"] {
+                let p = Plan(items: [.cpu], wide: some.count > 2, edge: .top, notch: notch, style: .apart, fresh: fresh, rests: rests, clock: hours[1], bar: 33), w = p.wings, what: Comment = "\(rests) 刘海 \(notch?.width ?? 0) 新版\(fresh != nil) 英文\(en)：\(w.left.w) 和 \(w.right.w)"
+                // 单独一块该多宽：贴下边时那一整块两头各留 14，这里各留 10
+                @MainActor func own(_ b: [Bit]) -> Double { var q = p; q.edge = .bottom; q.notch = nil; q.fresh = b.contains(.fresh) ? fresh : nil; q.rests = b.compactMap { if case .item(let k) = $0 { k } else { nil } }; return Double(q.compact.width) - 8 }
+                if w.right.w > 0 { let most = max(own(w.left.bits), own(w.right.bits)); #expect(w.left.w == most && w.right.w == most, what) } else { let one = own(w.left.bits); #expect(rests.count == 1 && (w.left.w == one || notch == nil && w.left.w == one + 1), what) }
+                if let half = notch.map({ Double($0.width) / 2 }) { #expect(w.left.end == -half - 8 && (w.right.w == 0 || w.right.x == half + 8), what) } else { #expect(w.left.x == -w.end && (w.right.w == 0 || w.right.x - w.left.end == 8), what) }
+                let f = WingsFace(p, ink: .light); f.refresh(feed); let parts = f.subviews.map { v in (v.frame.width, v.subviews.compactMap { $0 as? Tiny }) }; #expect(parts.map { Double($0.0) } == [w.left.w, w.right.w].filter { $0 > 0 }, what)
+                for (wide, t) in parts { let head = t.first!.frame.minX, tail = wide - t.last!.frame.minX - t.last!.width; #expect(abs(head - tail) <= 1 && min(head, tail) >= 2, "\(what) 左边空 \(head) 右边空 \(tail)") }
+            } } }
+        }
+    } }
     @Test(arguments: Edge.allCases) func 球(_ e: Edge) { for en in [false, true] { speak(english: en) { ball(e, en ? "英文 " : "") } } }
     private func ball(_ e: Edge, _ tag: String) {
         let hot = Alert(.heat, since: feed.now.time)
