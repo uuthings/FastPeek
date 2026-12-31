@@ -40,10 +40,10 @@ final class Agent: NSObject, NSApplicationDelegate {
     private func follow(_ s: Settings, from was: Settings? = nil) {
         let isMoved = HomeZone.use(s); Units.use(s); Graphs.use(s); sampler.settings = s; tellFresh(); last(s, was)
         // 换了语言、换了主时区：面板收起来，下次打开就是新的。岛和球收到设置变了会自己重写，它们比这里晚听到，用的已经是新的
-        if Tongue.use(s.language, in: .code) || isMoved { DispatchQueue.main.async { [self] in panel.close() } }
+        if Tongue.use(s.language, in: .code) || isMoved { DispatchQueue.main.async { [self] in panel.closeAll() } }
     }
     /// 电脑换了时区。定住了主时区的，钟点不变，可“本机”换了一座，面板一样要收。钟拨一下，岛、球、图标上写着的几点当场重写
-    private func move() { HomeZone.use(store.value); panel.close(); feed.turn(to: Date()) }
+    private func move() { HomeZone.use(store.value); panel.closeAll(); feed.turn(to: Date()) }
 
     // MARK: 记下来
 
@@ -81,7 +81,7 @@ final class Agent: NSObject, NSApplicationDelegate {
         // 岛盖住了右边的图标时，要认得哪个是自己的，还要能把它挪到岛盖不到的地方
         floats.icon = { [weak self] in self?.panel.icon.button }; floats.moveIcon = { [weak self] in self?.panel.icon.move(to: $0) }
         // 和图标上点右键一样，面板先收
-        floats.menu = { [weak self] in self?.panel.close(); return self?.menu }
+        floats.menu = { [weak self] in self?.panel.closeAll(); return self?.menu }
 
         alerts.onAlert = { [weak self] in self?.tell($0) }
         jobs.onTry = { [weak self] in self?.tell(Alert(.heat, since: Date(timeIntervalSinceNow: -360))) }
@@ -102,8 +102,8 @@ final class Agent: NSObject, NSApplicationDelegate {
         h.highs = { [weak self] m in self.map { $0.history.best(m, since: $0.feed.day.start) } ?? [:] }
         return h
     }
-    /// 岛和球都不在画面里，才用系统通知。标题里写了是谁的，下面一行就不再写一遍
-    private func tell(_ a: Alert) { if !floats.alert(a) { jobs.notify(a.title, a.who.isEmpty ? a.most(feed) : a.note(feed.now), a.topic) } }
+    /// 从哪儿弹只在这一处定：岛、球、图标下面的小卡，哪个看得见就用哪个，都看不见才发系统通知。标题里写了是谁的，下面一行就不再写一遍
+    private func tell(_ a: Alert) { if !floats.alert(a), !panel.alert(a) { jobs.notify(a.title, a.who.isEmpty ? a.most(feed) : a.note(feed.now), a.topic) } }
     private func show(_ t: Topic) { if let at = spot { panel.show(t, from: at, hint: true) } }
     /// 快捷键、系统通知叫出来的面板靠着谁：图标；图标关了靠岛或球；全屏时都藏着，就靠主屏的右上角
     private var spot: Anchor? {

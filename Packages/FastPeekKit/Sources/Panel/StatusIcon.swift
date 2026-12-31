@@ -56,6 +56,22 @@ public final class StatusIcon: NSObject {
         guard item.isVisible, let w = item.button?.window, let s = w.screen ?? NSScreen.main else { return nil }
         return Anchor(.icon, w.frame, .top, s)
     }
+    /// 真的看得见时在哪，弹提醒用。设置里关了、被刘海挤没了、菜单栏跟着全屏藏起来了、黑着屏锁着屏，都是空的。当场看，不照上次记的
+    var seen: Anchor? {
+        guard !feed.dark, let a = anchor, let at = spot(), !Self.isCut(left: at.left, notch: at.notch), Self.isOut(a.rect, on: a.screen.frame, Self.bars()) else { return nil }; return a
+    }
+    /// 图标那一处的菜单栏露没露着
+    static func isOut(_ icon: CGRect, on screen: CGRect, _ bars: [CGRect]) -> Bool { bars.contains { $0.contains(CGPoint(x: icon.midX, y: screen.maxY - 4)) } }
+    /// 露在屏幕上的菜单栏，一块屏一条。藏起来时，它的窗口不在这份单子里。位置、层级、归谁都不要权限
+    static func bars() -> [CGRect] {
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        return (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { w in
+            guard w[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.mainMenuWindow)), w[kCGWindowOwnerName as String] as? String == "Window Server", w[kCGWindowAlpha as String] as? Double ?? 0 > 0,
+                  let r = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return nil }
+            // 单子里的坐标从主屏左上角算起
+            return CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+        }
+    }
 
     // MARK: 站在哪儿
 

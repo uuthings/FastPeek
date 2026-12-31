@@ -2,9 +2,9 @@ import AppKit
 import Core
 import Kit
 
-/// 面板：开、合、换页、摆位置。菜单栏图标归它管，岛和球点了也叫它。
+/// 面板：开、合、换页、摆位置。菜单栏图标和它下面弹的提醒归它管，岛和球点了也叫它。
 ///
-/// 开着时才有窗口、页和图层，收起来全部放掉。
+/// 开着时才有窗口、页和图层，收起来全部放掉。提醒也是。
 public final class PanelController: NSObject {
     /// 面板里的一页：主页、某一类的细项、时钟
     public enum Page: Equatable { case main, detail(Topic), clock }
@@ -47,7 +47,7 @@ public final class PanelController: NSObject {
 
     public init(feed: Feed, store: SettingsStore) {
         self.feed = feed; self.store = store; icon = StatusIcon(feed: feed, store: store); super.init()
-        icon.onClick = { [weak self] in self?.toggle(from: $0) }; icon.onMenu = { [weak self] in self?.close() }
+        icon.onClick = { [weak self] in self?.toggle(from: $0) }; icon.onMenu = { [weak self] in self?.closeAll() }
         store.watch(self) { [weak self] in self?.changed($0, $1) }
     }
 
@@ -71,10 +71,14 @@ public final class PanelController: NSObject {
     public func close() {
         guard let old = pane else { return }
         pane = nil; page = nil; from = nil; seat = nil; esc = nil; presses = nil; undo.forEach { $0() }; undo = []; quit = []
-        icon.isOpen = false; feed.need([], for: self); onFrame(nil); old.leave()
-        // 等淡出画完再清。free 掉的内存系统不会马上收回去，催一下
+        icon.isOpen = false; feed.need([], for: self); onFrame(nil); old.leave(); tidy()
+    }
+    /// 正弹着的提醒也收：要弹菜单了，或者上面写的字要换了
+    public func closeAll() { close(); lift() }
+    /// 等淡出画完再清。free 掉的内存系统不会马上收回去，催一下
+    private func tidy() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            guard let self, pane == nil else { return }
+            guard let self, pane == nil, card == nil else { return }
             AppIcon.forget(); feed.forgetDay(); malloc_zone_pressure_relief(nil, 0)
         }
     }
@@ -83,7 +87,7 @@ public final class PanelController: NSObject {
         let old = pane, new = Pane(ink: .panel(dark: isDark)); pane = new; from = a; room = a.screen.frame; if animated { seat = nil }
         new.onLook = { [weak self] in self?.relook() }
         fill(nil, hint: hint)
-        if animated { new.appear() } else { new.orderFrontRegardless() }
+        if animated { lift(); new.appear() } else { new.orderFrontRegardless() }
         old?.leave(animated: animated)
         // 一秒一次；进程两秒一次，单独来
         for e in [Feed.Event.tick, .procs] { feed.on(e, new) { [weak self] in guard let self else { return }; page?.refresh(feed); note() } }
@@ -96,13 +100,33 @@ public final class PanelController: NSObject {
     /// 深浅听设置，设置里写着跟着系统的才听系统
     private var isDark: Bool { store.value.isDark(\.panelTheme, system: NSApp.effectiveAppearance.isDark) }
     /// 系统或者设置换了深浅：整块重建，不带动画
-    private func relook() { if let pane, let from, pane.ink.isDark != isDark { open(from, animated: false) } }
+    private func relook() {
+        if let pane, let from, pane.ink.isDark != isDark { open(from, animated: false) }
+        if let card, card.ink.isDark != isDark { card.turn(.panel(dark: isDark)) }
+    }
     /// 开着时改了设置，当场换。拖岛、拖球、拖滑杆时一秒改几十次的那几样，和面板没关系；时钟那页暂停着也照走，不用重画
     private func changed(_ old: Settings, _ new: Settings) {
+        if !new.iconOn { lift() }; if card != nil { relook() }
         guard let pane else { return }; if pane.ink.isDark != isDark { return relook() }
         func seen(_ s: Settings) -> Settings { var s = s; s.islandSeats = [:]; s.ballSeats = [:]; s.islandForm = .init(); s.ballForm = .init(); if at == .clock { s.paused = false }; return s }
         if seen(old) != seen(new) { fill(nil, 0.22) } else { note() }
     }
+
+    // MARK: 图标下面的提醒
+
+    private(set) var card: AlertCard?
+    /// 弹一条提醒，几秒后自己收；正弹着一条的，换成新的重新数。图标看不见就返回 false，由外面发系统通知
+    public func alert(_ a: Alert) -> Bool {
+        guard let at = icon.seen else { return false }
+        let new = AlertCard(a, feed, ink: .panel(dark: isDark)), old = card, screen = at.screen; card = new
+        // 面板开着就在原处换过去，没开就从图标那儿开
+        new.onOpen = { [weak self] in guard let self else { return }; show(a.topic, from: from ?? icon.anchor ?? at, hint: true) }
+        new.onDone = { [weak self] in self?.lift() }; new.onLook = { [weak self] in self?.relook() }
+        new.place(Placing.card(new.face.frame.size, under: at.rect, beside: from?.screen.frame == screen.frame ? seat : nil, on: screen.frame, bar: screen.menuBar), on: screen.frame)
+        new.appear(); old?.leave(); return true
+    }
+    /// 收走
+    private func lift() { guard let old = card else { return }; card = nil; old.leave(); tidy() }
 
     // MARK: 换页
 

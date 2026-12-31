@@ -23,6 +23,13 @@ enum Placing {
         }
         return CGRect(x: screen.minX + max(side, x).rounded(), y: screen.maxY - y.rounded() - h, width: w, height: h)
     }
+
+    /// 提醒小卡：图标正下方，不出屏。panel 是这块屏上开着的面板：上沿对齐，挪到它左边，左边放不下放右边，都放不下才压在上面
+    static func card(_ size: CGSize, under icon: CGRect, beside panel: CGRect? = nil, on screen: CGRect, bar: CGFloat) -> CGRect {
+        let l = screen.minX + side, r = max(l, screen.maxX - side - size.width), next = panel.flatMap { p in [p.minX - gap - size.width, p.maxX + gap].first { (l...r).contains($0) } }
+        let x = next ?? min(max(icon.midX - size.width / 2, l), r), top = next.flatMap { _ in panel?.maxY } ?? screen.maxY - bar - gap
+        return CGRect(x: x.rounded(), y: top - size.height, width: size.width, height: size.height)
+    }
 }
 
 extension NSScreen {

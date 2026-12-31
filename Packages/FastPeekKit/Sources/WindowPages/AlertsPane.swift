@@ -56,14 +56,14 @@ final class AlertsPane: SettingsPane {
 
     init(feed: Feed, ink: Ink, store: SettingsStore, agent: AgentLink) {
         self.agent = agent; super.init(.alerts, feed: feed, ink: ink, store: store)
-        let all = section(L("提醒条件"), L("依次通过灵动岛、吸附球、系统通知提醒"))
+        let all = section(L("提醒条件"), L("依次通过灵动岛、吸附球、菜单栏图标提醒，均不可见时发送系统通知"), button: PushButton(L("预览提醒"), small: true, ink: ink) { [weak self] in self?.preview() })
         // 名字那一列，中文照稿子 80，英文长就放宽
         let column = [L("过热"), L("内存紧张"), L("空间不足"), L("占用异常"), L("断网"), L("电量低"), L("电量充足"), L("网络变化")].column(Fonts.text(Size.body, .medium), least: 80)
-        func alert(_ kind: String, _ name: String, _ words: String, _ limits: [AlertLimit] = [], _ side: PushButton? = nil) {
-            let r = all.rows.put(AlertRow(kind, name, words, limits, side: side, column: column, store: store, ink: ink)); r.onTurn = { [weak self] in self?.lay() }
+        func alert(_ kind: String, _ name: String, _ words: String, _ limits: [AlertLimit] = []) {
+            let r = all.rows.put(AlertRow(kind, name, words, limits, column: column, store: store, ink: ink)); r.onTurn = { [weak self] in self?.lay() }
             onSync { [weak self, weak r] in r?.show($0); r?.tell(self?.tips(kind, $0) ?? []) }
         }
-        alert("heat", L("过热"), L("系统因温度过高开始降速"), [], PushButton(L("测试"), small: true, label: L("测试过热提醒"), ink: ink) { [weak self] in self?.ask(agent, .tryAlert) })
+        alert("heat", L("过热"), L("系统因温度过高开始降速"))
         alert("memory", L("内存紧张"), L("内存压力为“紧张”"))
         alert("disk", L("空间不足"), L("剩余少于 %@ GB"), [.disk])
         alert("runaway", L("占用异常"), L("连续 %@ 分钟占满至少一个核"), [.runaway])
@@ -82,7 +82,7 @@ final class AlertsPane: SettingsPane {
         let allow = PushButton(L("允许"), label: L("允许系统通知"), ink: ink) { [weak self] in self?.ask(agent, .notices) }, good = Tag(L("已开启"), .blue, ink: ink), notices = section(L("系统通知")).row("", "", allow)
         func state() {
             let s = agent.state.notices; notices.replace(s == .allowed ? good : allow); notices.replaceName([.unasked: L("未允许"), .denied: L("已在系统设置中关闭"), .allowed: L("已允许")][s]!)
-            notices.note = Remark(L("灵动岛和吸附球均停用时使用"))
+            notices.note = Remark(L("灵动岛、吸附球和菜单栏图标均不可见时使用"))
         }
         state(); agent.onChange = { [weak self] in state(); self?.sync() }
         sync()
@@ -90,6 +90,13 @@ final class AlertsPane: SettingsPane {
         live { [weak self] f in let now = f.now.sensors.map(\.id) + [f.now.fans.isEmpty ? "" : "风扇"]; if now != seen { seen = now; self?.sync() } }
     }
     override func leave() { super.leave(); agent.onChange = nil }
+
+    /// 弹一条示例。三处都看不到，系统通知又没允许，点了就什么也看不见，要说一声为什么。
+    /// 图标关着、被刘海挡住都算看不到；没问过通知的，系统这时会自己弹窗来问
+    private func preview() {
+        ask(agent, .tryAlert); let s = store.value, now = agent.state
+        if !s.islandOn, !s.ballOn, !s.iconOn || now.iconCut, now.notices != .allowed { say(L("灵动岛、吸附球和菜单栏图标均不可见，请允许系统通知"), icon: .info, seconds: 5) }
+    }
 
     /// 开着也不会响的，说清楚差什么。关着的不用说
     private func tips(_ kind: String, _ s: Settings) -> [AlertLine.Tip] {
@@ -214,14 +221,14 @@ private class AlertLine: Box {
 /// 一条现成的提醒：名字、一句话、开关。关着时左边那一截变淡，点不动
 private final class AlertRow: AlertLine {
     private let kind: String, text: String, words: Sentence, limits: [AlertLimit], entries: [SmallNumber], toggle: Switch, left: Flow
-    init(_ kind: String, _ name: String, _ text: String, _ limits: [AlertLimit], side: PushButton?, column: CGFloat, store: SettingsStore, ink: Ink) {
+    init(_ kind: String, _ name: String, _ text: String, _ limits: [AlertLimit], column: CGFloat, store: SettingsStore, ink: Ink) {
         self.kind = kind; self.text = text; self.limits = limits
         // 一句话里有两格的，读屏软件要分得清哪格是哪个
         let who = [AlertLimit.low: L("电量低，电脑"), .lowDevice: L("电量低，蓝牙设备")]
         entries = limits.map { l in SmallNumber(who[l] ?? name, store.value[l], l.range, ink: ink) { v in store.edit { $0[l] = v } } }
         words = Sentence(text, entries, ink: ink); toggle = Switch(name, store.value[alert: kind], ink: ink) { on in store.edit { $0[alert: kind] = on } }
-        left = Flow(CGRect(x: 0, y: 6, width: 566 - (side.map { $0.frame.width + 16 } ?? 0), height: 32)); super.init(left: column, ink)
-        addSubview(left); left.add(TextLine(name, Fonts.text(Size.body, .medium), ink.ink), 0, 20.5); left.add(words, column, 0); add(toggle, 594, 13); if let side { add(side, 578 - side.frame.width, 10) }
+        left = Flow(CGRect(x: 0, y: 6, width: 566, height: 32)); super.init(left: column, ink)
+        addSubview(left); left.add(TextLine(name, Fonts.text(Size.body, .medium), ink.ink), 0, 20.5); left.add(words, column, 0); add(toggle, 594, 13)
         for e in entries { e.onBad = { [weak self] in self?.scold($0) } }; show(store.value)
     }
     func show(_ s: Settings) {

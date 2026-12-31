@@ -9,6 +9,7 @@ import Kit
 ///
 ///     toggle [2]        开或合，2 是当作从第二块屏点的      show memory     像从提醒过来那样打开      close
 ///     pick memory       点主页上的这一项；已经选中的再点一次就进细项                back            细项里点返回
+///     alert heat        弹一条提醒，挂在图标下面；种类写法和 --kind 一样
 ///     cycle 50          连开连关这么多次，每次开着 0.4 秒
 ///     style four        换图标样式  st busy         换成干重活的数            where / quit
 ///     look dark         只给这个程序换深色，不动系统设置；auto 跟回系统
@@ -50,6 +51,7 @@ enum Live {
             case "back": panel.page?.act.back()
             case "show": panel.show(Topic(rawValue: arg) ?? .temperature, from: here(), hint: true)
             case "close": panel.close()
+            case "alert": say(panel.alert(alert(arg.isEmpty ? "heat" : arg, feed.now.time)) ? "小卡在 \(panel.card.map { "\(Int($0.spot.minX)),\(Int($0.spot.minY)) \(Int($0.spot.width))×\(Int($0.spot.height))" } ?? "")" : "图标看不见，该发系统通知")
             case "cycle": cycle(Int(arg) ?? 50)
             case "style": if let s = Settings.IconStyle(rawValue: arg) { store.edit { $0.icon = s } }
             case "st": if let f = Fixture(rawValue: arg) { fixture = f; base = f.snapshot; feed.load(base, trail: f.trail, procs: f.procs, day: f.day) }

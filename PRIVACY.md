@@ -29,7 +29,7 @@ FastPeek 没有账号，没有统计，不上传读数、历史和进程列表�
 | --- | --- |
 | 定位 | 显示 Wi‑Fi 名称。系统将 Wi‑Fi 名称归为位置信息，FastPeek 不读取所在位置 |
 | 本地网络 | 测量到路由器的延迟 |
-| 通知 | 灵动岛和吸附球均未开启时，用系统通知发出提醒 |
+| 通知 | 灵动岛、吸附球和菜单栏图标都看不到时，用系统通知发出提醒 |
 
 不需要管理员密码、完全磁盘访问、录屏和辅助功能权限。“登录时打开”可在设置中关闭。
 
@@ -84,7 +84,7 @@ FastPeek needs no system permissions by default. It asks only when you use the f
 | --- | --- |
 | Location | Showing the Wi‑Fi name, which macOS treats as location information. FastPeek does not read your location |
 | Local Network | Measuring latency to your router |
-| Notifications | Sending alerts when both the island and the bubble are off |
+| Notifications | Sending alerts when the island, the bubble, and the menu bar icon are all out of sight |
 
 It does not need an administrator password, Full Disk Access, Screen Recording, or Accessibility. You can turn off Open at login in Settings.
 

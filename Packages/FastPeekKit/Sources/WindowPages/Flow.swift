@@ -169,14 +169,15 @@ final class SettingSection: Box, Lays, Rowed {
     unowned let pane: SettingsPane
     let rows: Flow
     private let title: String, card: Card?, voice: Voice, ring = Layer()
-    private var lines: [TextLine] = [], tools: NSView?
+    private var lines: [TextLine] = [], tools: NSView?, button: NSView?
     var note: String { didSet { if note != oldValue { write() } } }
 
-    init(_ title: String, _ note: String, _ pane: SettingsPane, hasCard: Bool = true) {
+    /// button 和名字在同一行，靠着左边那栏的右边
+    init(_ title: String, _ note: String, _ pane: SettingsPane, hasCard: Bool = true, button: NSView? = nil) {
         let x = Self.side + Self.gap, w = SettingsPane.wide - x
-        self.pane = pane; self.title = title; self.note = note; card = hasCard ? Card(CGRect(x: x, y: 0, width: w, height: 0), ink: pane.ink) : nil; voice = Voice()
+        self.pane = pane; self.button = button; self.title = title; self.note = note; card = hasCard ? Card(CGRect(x: x, y: 0, width: w, height: 0), ink: pane.ink) : nil; voice = Voice()
         rows = SettingRows(pane, width: hasCard ? w - Card.pad * 2 : w); super.init(CGRect(x: 0, y: 0, width: SettingsPane.wide, height: 0))
-        addSubview(voice); if let card { addSubview(card); card.add(rows, Card.pad, 6) } else { add(rows, x, 0) }
+        addSubview(voice); if let button { add(button, Self.side - button.frame.width, 24 - (button.frame.height / 2).rounded()) }; if let card { addSubview(card); card.add(rows, Card.pad, 6) } else { add(rows, x, 0) }
         write()
     }
     /// 字的下面再放几个小按钮
@@ -186,8 +187,8 @@ final class SettingSection: Box, Lays, Rowed {
     private var high: CGFloat = 0
     private func write() {
         lines.forEach { $0.removeFromSuperlayer() }; lines = []; let ink = pane.ink, bold = Fonts.text(Size.body, .semibold), plain = Fonts.text(Size.note); var y: CGFloat = 14
-        for t in title.wrapped(bold, Self.side) { lines.append(add(TextLine(t, bold, ink.ink), 0, y + 15)); y += 20 }
-        for (i, t) in note.wrapped(plain, Self.side).enumerated() { if i == 0 { y += 2 }; lines.append(add(TextLine(t, plain, ink.ink2), 0, y + 13)); y += 18.6 }
+        for t in title.wrapped(bold, Self.side - (button.map { $0.frame.width + 8 } ?? 0)) { lines.append(add(TextLine(t, bold, ink.ink), 0, y + 15)); y += 20 }
+        for (i, t) in note.wrapped(plain, Self.side).enumerated() { if i == 0 { y += button == nil ? 2 : 6 }; lines.append(add(TextLine(t, plain, ink.ink2), 0, y + 13)); y += 18.6 }
         voice.frame = CGRect(x: 0, y: 0, width: Self.side, height: y.rounded()); voice.read(title, note); high = y
     }
     func lay() {
@@ -239,8 +240,8 @@ class SettingsPane: WindowPane {
         store.watch(self) { [weak self] _, _ in self?.sync() }
     }
     /// 一块
-    func section(_ title: String, _ note: String = "", hasCard: Bool = true, say: ((Settings) -> String)? = nil) -> SettingSection {
-        let s = SettingSection(title, note, self, hasCard: hasCard); if let say { onSync { [weak s] in s?.note = say($0) } }
+    func section(_ title: String, _ note: String = "", hasCard: Bool = true, button: NSView? = nil, say: ((Settings) -> String)? = nil) -> SettingSection {
+        let s = SettingSection(title, note, self, hasCard: hasCard, button: button); if let say { onSync { [weak s] in s?.note = say($0) } }
         return list.put(s, gap: 16)
     }
     /// 设置变了要跟着做的事。登记时先不做，页搭好以后 sync 一次

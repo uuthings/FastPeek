@@ -21,7 +21,7 @@ xcode=$(xcode-select -p) helper=$(xcode-select -p)/Toolchains/XcodeDefault.xctoo
 kit=$xcode/Platforms/MacOSX.platform/Developer
 export DYLD_FRAMEWORK_PATH=$kit/Library/Frameworks:$kit/Library/PrivateFrameworks DYLD_LIBRARY_PATH=$kit/usr/lib
 for b in $build/debug/*.bundle(N); do cp -cR $b $out/; done
-want=($@); (( $# )) || want=($root/Tests/*Tests(:t)) want[(i)PanelTests]="PanelTests=面板摆哪儿|面板主页|最上面那一条|点别处就收"
+want=($@); (( $# )) || want=($root/Tests/*Tests(:t)) want[(i)PanelTests]="PanelTests=面板摆哪儿|面板主页|最上面那一条|点别处就收|图标下的提醒"
 for g in $want; do [[ $g != *=* ]] && grep -rq 单独跑 $root/Tests/$g && want+=("$g=单独跑"); done
 
 ours() { pgrep -f "test-bundle-path .*/$mark/" }

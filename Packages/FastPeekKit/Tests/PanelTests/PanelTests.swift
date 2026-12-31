@@ -312,7 +312,12 @@ extension 上屏的 { @Suite struct 图标点一下 {
 }
 
 /// 画的是什么字
-private extension TextLine { var words: String { (Swift.Mirror(reflecting: self).children.first { $0.label == "runs" }!.value as! [Run]).map(\.text).joined() } }
+private extension TextLine {
+    private var all: [Run] { Swift.Mirror(reflecting: self).children.first { $0.label == "runs" }!.value as! [Run] }
+    var words: String { all.map(\.text).joined() }
+    /// 有一截没写全
+    var isCut: Bool { all.contains { $0.text.hasSuffix("…") || ($0.text as NSString).size(withAttributes: [.font: $0.font]).width > $0.limit + 0.5 } }
+}
 /// 从左到右
 private extension Notice { var buttons: [Press] { subviews.compactMap { $0 as? Press }.sorted { $0.frame.minX < $1.frame.minX } } }
 
@@ -328,6 +333,86 @@ private extension Notice { var buttons: [Press] { subviews.compactMap { $0 as? P
         var log: [String] = []; let fresh = buttons(.fresh("10.12.13")) { log.append($0) }, paused = buttons(.paused("数停在 12 月 21 日 17:42")) { log.append($0) }
         #expect(fresh.compactMap { $0.accessibilityLabel() } == ["稍后", "更新"] && paused.compactMap { $0.accessibilityLabel() } == ["继续"]); (fresh + paused).forEach { $0.onPress?() }; #expect(log == ["以后", "去", "去"]); log = []
         let updated = buttons(.updated("10.12.13")) { log.append($0) }; #expect(updated.compactMap { $0.accessibilityLabel() } == ["查看更新内容", "关闭"]); updated.forEach { $0.onPress?() }; #expect(log == ["去", "以后"])
+    }
+}
+
+/// 岛和球都看不见时，从图标下面落下来的那张小卡。窗口只建不开，屏幕上什么都没有
+@Suite struct 图标下的提醒 {
+    let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117), icon = CGRect(x: 1400, y: 1084, width: 60, height: 33), size = CGSize(width: 280, height: 74)
+    private func card(_ a: Alert, _ feed: Feed = Fixture.busy.feed(), ink: Ink = .light) -> AlertCard {
+        _ = NSApplication.shared; let c = AlertCard(a, feed, ink: ink); c.place(Placing.card(c.face.frame.size, under: icon, on: screen, bar: 33), on: screen); return c
+    }
+    private func lines(_ f: AlertFace) -> [TextLine] { f.layer!.sublayers!.compactMap { $0 as? TextLine } }
+    /// 表盘里的数、第一行、第二行
+    private func words(_ f: AlertFace) -> [String] { lines(f).map(\.words) }
+
+    @Test func 摆在图标正下方_离菜单栏八点_不出屏() {
+        func at(_ i: CGRect, on s: CGRect? = nil, bar: CGFloat = 33) -> CGRect { Placing.card(size, under: i, on: s ?? screen, bar: bar) }
+        #expect(at(icon) == CGRect(x: 1290, y: 1117 - 41 - 74, width: 280, height: 74)); #expect(at(icon.offsetBy(dx: 260, dy: 0)).maxX == 1718); #expect(at(CGRect(x: 5, y: 1084, width: 40, height: 33)).minX == 10)
+        // 图标在第二块屏上，就落在那块屏
+        #expect(at(CGRect(x: 3000, y: 1087, width: 60, height: 30), on: CGRect(x: 1728, y: 37, width: 1920, height: 1080), bar: 30) == CGRect(x: 2890, y: 1117 - 38 - 74, width: 280, height: 74))
+    }
+    @Test func 面板开着就挪到旁边_先左后右_都放不下才压在上面() {
+        func at(_ p: CGRect) -> CGRect { Placing.card(size, under: icon, beside: p, on: screen, bar: 33) }
+        let p = CGRect(x: 1230, y: 400, width: 400, height: 676); #expect(at(p) == CGRect(x: 1230 - 8 - 280, y: p.maxY - 74, width: 280, height: 74))
+        // 左边放不下放右边；两边都放得下时放左边
+        #expect(at(p.offsetBy(dx: 100 - 1230, dy: 0)).minX == 508 && at(p.offsetBy(dx: 600 - 1230, dy: 0)).maxX == 592)
+        // 从两侧的球开着的面板在屏幕中间，也跟它上沿对齐
+        #expect(at(CGRect(x: 1262, y: 100, width: 400, height: 676)).maxY == 776); #expect(Placing.card(size, under: CGRect(x: 300, y: 768, width: 60, height: 33), beside: CGRect(x: 130, y: 100, width: 400, height: 660), on: CGRect(x: 0, y: 0, width: 660, height: 800), bar: 33) == CGRect(x: 190, y: 685, width: 280, height: 74))
+    }
+    /// 全屏、自动隐藏时，菜单栏的窗口不在屏幕上那份单子里，或者滑到了屏幕外头
+    @Test func 菜单栏没露着就不算看得见() {
+        let bar = CGRect(x: 0, y: 1084, width: 1728, height: 33), other = CGRect(x: 1728, y: 1087, width: 1920, height: 30); func out(_ b: [CGRect]) -> Bool { StatusIcon.isOut(icon, on: screen, b) }
+        #expect(out([other, bar]) && !out([]) && !out([other]) && !out([bar.offsetBy(dx: 0, dy: 33)]))
+    }
+    @Test func 过热和稿子一样_数跟着变() {
+        let feed = Fixture.busy.feed(), f = card(Alert(.heat, since: feed.now.time), feed).face
+        #expect(f.frame.size == size && words(f) == ["101°", "温度过高，系统正在降速", "Final Cut Pro 耗电最高 33 W"] && f.said == "温度过高，系统正在降速，Final Cut Pro 耗电最高 33 W" && f.accessibilityLabel() == f.said)
+        var s = feed.now; s.cpu.temperature = 97; feed.push(s); feed.push(Procs()); f.refresh(feed); #expect(words(f) == ["97°", "温度过高，系统正在降速", ""] && f.said == "温度过高，系统正在降速")
+        // 只剩一行时，字挪到正中间
+        #expect(abs(lines(f)[1].frame.midY - 37) < 3)
+    }
+    /// 标题里写了是谁的，下面一行不再写一遍；有软件的前面放它的图标
+    @Test func 说的是谁只写一遍() {
+        let feed = Fixture.busy.feed(), who = feed.procs.all.first { $0.name == "Safari" }!.name; func say(_ a: Alert) -> ([String], Bool) { let f = card(a, feed).face; return (words(f), f.layer!.sublayers!.contains { !($0 is TextLine) && $0.contents != nil }) }
+        #expect(say(Alert(.runaway, who: who, value: 1.2, since: feed.now.time)) == (["96%", "Safari 持续占用 CPU", "占满 1.2 个核"], true)); #expect(say(Alert(.low, who: "鼠标", value: 14, since: feed.now.time)) == (["14%", "鼠标 电量低", "只剩 14%"], false))
+        // 名字长到第一行放不下：换成短的那句，名字写到下面一行，太长只截名字
+        let long = say(Alert(.low, who: "一个名字特别特别特别特别特别特别长的蓝牙设备", value: 14, since: feed.now.time)).0; #expect(long[1] == "蓝牙设备电量低" && long[2].hasPrefix("一个名字") && long[2].hasSuffix("… 只剩 14%"), "\(long)")
+    }
+    /// 每一种都有图：有满格的画表盘，没有的放小图标；字不出边，第一行不压着叉
+    @Test(arguments: [false, true]) func 每种提醒都有图_都放得下(_ english: Bool) {
+        if english { Tongue.use(.en, in: Bundle(path: #filePath.components(separatedBy: "/Packages/")[0] + "/App/Shared")!) }; defer { Tongue.use(.zh) }
+        let feed = Fixture.busy.feed(), t = feed.now.time
+        for name in ["Safari", "一个名字特别特别长的软件 With A Very Long Name"] {
+            let own = [Alert(.heat, since: t), Alert(.memory, value: 2, since: t), Alert(.disk, value: 49.6, since: t), Alert(.runaway, who: name, value: 11.4, since: t), Alert(.offline, value: 1, since: t), Alert(.low, value: 19, since: t), Alert(.low, who: name, value: 14, since: t), Alert(.full, value: 80, since: t), Alert(.moved, who: L("本机 IP 换成 %@", "192.0.2.144"), since: t)]
+            for a in own + Watch.What.allCases.map({ Alert(.watch, value: 3200, since: t, watch: Watch($0, above: true, $0 == .fan ? 3000 : 100, minutes: 120)) }) {
+                let f = card(a, feed).face, what = "\(a.kind) \(a.watch?.what.rawValue ?? "") \(words(f))", dial = f.subviews.first { $0 is Dial }, picture = dial ?? f.subviews.first { $0 is Glyph }, all = lines(f), text = all.suffix(2)
+                #expect(picture != nil && (dial != nil) == (a.dial(feed.now) != nil), "\(what)"); #expect(f.frame.height == (dial == nil || a.topic == .temperature ? 74 : 84), "\(what)")
+                // 字的两边各多留 2 点，不算在里面
+                let r = text.map { $0.frame.insetBy(dx: 2, dy: 0) }, left = (picture!.frame.maxX + 8).rounded(); #expect(r[0].minX >= left && r[1].minX >= left && r[0].maxX <= 240.5 && r[1].maxX <= 266.5, "\(what) \(r)"); #expect(all.dropLast(2).allSatisfy { let n = $0.frame.insetBy(dx: 2, dy: 0); return n.minX >= 19 && n.maxX <= 65 }, "\(what) 数压着圈了 \(all[0].frame)")
+                if name == "Safari" { #expect(text.allSatisfy { !$0.isCut }, "\(what) 截掉了") }
+            }
+        }
+    }
+    @Test func 鼠标停着不收_移开两秒半后收() {
+        let c = card(Alert(.heat, since: Date())); var done = 0, at = CGPoint(x: 1300, y: 1010); c.onDone = { done += 1 }; c.mouse = { at }; #expect(AlertCard.stay == 9 && c.spot.contains(at) && c.left == nil)
+        // 到点时还停在上面：过一会儿再看。移开了重新数，不照先前剩下的
+        c.look(); #expect(done == 0 && abs((c.left ?? 0) - 2.5) < 0.1); c.leave(); #expect(c.left == nil)
+        let d = card(Alert(.heat, since: Date())); d.onDone = { done += 1 }; d.mouse = { at }; d.face.over(true); #expect(d.left == nil); d.face.over(false); #expect(abs((d.left ?? 0) - 2.5) < 0.1)
+        at.x = 1200; d.look(); #expect(done == 1); d.leave()
+    }
+    @Test func 点它去看_点叉收起_不接键盘() throws {
+        let c = card(Alert(.heat, since: Date())); var log: [String] = []; c.onOpen = { log.append("看") }; c.onDone = { log.append("收") }
+        #expect(!c.canBecomeKey && !c.canBecomeMain && c.styleMask.contains(.nonactivatingPanel)); let x = try #require(c.face.superview?.subviews.last as? Press); #expect(x.accessibilityLabel() == "关闭" && x.frame == CGRect(x: 248, y: 8, width: 24, height: 24))
+        c.face.onPress?(); x.onPress?(); #expect(log == ["看", "收"]); c.leave(); #expect(c.contentView == nil || c.contentView!.subviews.isEmpty)
+    }
+    @Test func 换深浅还在原处_说的一样_点了照样管用() {
+        let c = card(Alert(.heat, since: Date())), was = (c.spot, c.frame, c.face.said), old = c.face; var n = 0; c.onOpen = { n += 1 }; c.turn(.dark)
+        #expect(c.ink.isDark && c.face !== old && c.spot == was.0 && c.frame == was.1 && c.face.said == was.2 && c.face.superview?.layer?.backgroundColor == Ink.dark.paper); c.face.onPress?(); #expect(n == 1); c.leave()
+    }
+    @Test func 收了以后什么都不留() {
+        weak var face: AlertFace?; let feed = Fixture.busy.feed(); autoreleasepool { let c = card(Alert(.heat, since: Date()), feed); face = c.face; c.leave() }
+        #expect(face == nil && feed.needs.isEmpty)
     }
 }
 
@@ -512,6 +597,18 @@ extension 上屏的 { @Suite struct 面板开合 {
         _ = NSApplication.shared; guard let island = island() else { return }
         let feed = Fixture.idle.feed(), panel = make(feed), top = feed.top(.memory, 2); var asked: [String] = []; panel.onQuit = { asked.append($0.name) }
         panel.show(.memory, from: island, hint: true); panel.page?.act.quit(top[0]); #expect(asked == [top[0].name] && feed.top(.memory, 1).map(\.name) == [top[1].name]); panel.close()
+    }
+    /// 图标要真的摆上菜单栏才弹得出来；跑的时候菜单栏藏着、图标被挤掉了，就只查它有没有老实说弹不了
+    @Test func 图标下面的提醒_点开面板先收_又来一条就换_图标关了弹不了() async throws {
+        _ = NSApplication.shared; guard let island = island() else { return }; let feed = Fixture.busy.feed(), store = SettingsStore(inMemory: Settings()), heat = Alert(.heat, since: feed.now.time); var at = CGRect.zero; let panel = make(feed, store) { at = $0 ?? .zero }
+        try await Task.sleep(for: .milliseconds(600)); func say(_ a: Alert) -> Bool { let ok = panel.alert(a); panel.card?.alphaValue = 0; return ok }
+        guard panel.icon.seen != nil else { #expect(!say(heat) && panel.card == nil); return }
+        #expect(say(heat) && feed.needs == [.basics, .sensors]); let first = panel.card; #expect(say(Alert(.offline, since: feed.now.time)) && panel.card !== first && panel.card?.alert.kind == .offline && first?.left == nil)
+        // 点它：小卡收掉，面板打开对应的一项；面板开着再弹，两样都在，不压着
+        panel.card?.onOpen(); #expect(panel.card == nil && panel.isOpen && (panel.page as? MainPage)?.topic == .network); #expect(say(heat) && panel.isOpen && panel.card?.spot.intersects(at) == false)
+        // 从别处点开也先收；单收面板时它还在，一起收才没有；关掉图标也没有
+        panel.toggle(from: island); #expect(panel.card == nil && panel.isOpen); #expect(say(heat)); panel.close(); #expect(panel.card != nil); panel.closeAll(); #expect(panel.card == nil && feed.needs.isEmpty)
+        #expect(say(heat)); store.edit { $0.islandOn = true; $0.iconOn = false }; #expect(panel.card == nil && !say(heat))
     }
     @Test func 减弱动态效果时一步到位() {
         _ = NSApplication.shared; guard let island = island() else { return }; Motion.forcedOff = true; defer { Motion.forcedOff = false }

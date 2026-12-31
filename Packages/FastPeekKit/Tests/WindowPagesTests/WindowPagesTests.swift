@@ -267,6 +267,24 @@ func type(_ t: String, _ e: Entry) throws {
     /// 加上电压、电流、功率各一个
     private func rich() -> Feed { var s = feed.now; s.sensors += [("VP0R", "12V 供电", 12.4), ("ID0R", "电源输入", 1.6), ("PSTR", "整机", 31)].map { Sensor(id: $0, kind: .init(id: $0), name: $1, value: $2) }; feed.push(s); return feed }
 
+    /// “预览提醒”和“提醒条件”在同一行，靠着左边那栏的右边；每条提醒那一行右头只有开关
+    @Test(arguments: [Language.zh, .en]) func 预览提醒摆在标题那一行(_ l: Language) throws {
+        try speak(l); defer { Tongue.use(.zh) }; let p = pane(), w = host(p), b = try #require(all(PushButton.self, in: p).first { $0.text == L("预览提醒") }), s = try #require(b.superview as? SettingSection), r = b.frame
+        #expect(r.maxX == SettingSection.side && r.height == 24 && r.midY == 24 && p.list.subviews.first === s, "\(r)")
+        // 名字一行写完，不压着按钮；说明从按钮底边往下写，折行也不出那一栏
+        let lines = (s.layer?.sublayers ?? []).compactMap { $0 as? TextLine }, title = try #require(lines.first); #expect(words(s).first == L("提醒条件") && cut(s).isEmpty && title.frame.maxX <= r.minX - 8, "\(title.frame.maxX) \(r.minX)")
+        #expect(lines.count > 1 && lines.dropFirst().allSatisfy { $0.frame.minY >= r.maxY - 1 && $0.frame.maxX <= SettingSection.side + 0.5 }, "\(lines.map(\.frame)) \(r)"); #expect(p.hitTest(b.convert(CGPoint(x: 10, y: 12), to: p.superview)).map { $0.isDescendant(of: b) } == true, "点得到")
+        #expect(all(PushButton.self, in: s) == [b], "过热那一行不再有按钮"); p.leave(); _ = w
+    }
+    /// 点了就请常驻程序弹一条。三处都看不到、系统通知又没允许，才说一声；有一处看得到就不说
+    @Test func 没处可弹才提示() {
+        var asked: [String] = []; agent.onAsk = { asked.append($0.rawValue) }; let says = "灵动岛、吸附球和菜单栏图标均不可见，请允许系统通知"
+        func tried(_ change: (inout Settings) -> Void, cut: Bool = false, _ notices: AgentState.Access) -> Bool {
+            store.edit { $0 = Settings(); change(&$0) }; agent.set { $0.iconCut = cut; $0.notices = notices }; asked = []; let p = pane(); defer { p.leave() }; #expect(!words(p).contains(says) && press("预览提醒", in: p) && asked == ["tryAlert"]); return words(p).contains(says)
+        }
+        #expect(!tried({ _ in }, .denied), "图标看得见，从图标那儿弹"); #expect(tried({ _ in }, cut: true, .denied) && tried({ _ in }, cut: true, .unasked)); #expect(!tried({ _ in }, cut: true, .allowed), "有系统通知")
+        #expect(!tried({ $0.islandOn = true }, cut: true, .denied) && !tried({ $0.ballOn = true }, cut: true, .denied)); #expect(!tried({ $0.islandOn = true; $0.iconOn = false }, .denied))
+    }
     @Test func 单子里每样都有_传感器跟在后面一组一组排() throws {
         store.edit { $0.watches = [Watch(.cpu, above: true, 90, minutes: 3)] }; let all = what(pane(rich())).picks, plain = all.filter(\.group.isEmpty), rest = all.filter { !$0.group.isEmpty }
         #expect(plain.map(\.title) == Watch.What.allCases.filter { $0 != .sensor }.map(\.name) && all.prefix(plain.count).elementsEqual(plain), "先是平铺的")
@@ -382,7 +400,7 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
     @Test func 没在跑_都说做不了() async throws {
         for (name, p) in [("登录时打开", more()), ("检查更新", SelfPane(feed: feed, ink: .light, store: store, update: update))] { #expect(press(name, in: p) && !words(p).contains(lost)); #expect(try await isLost(p) && !login(p), "\(name)") }
         store.edit { $0.alertsOff = [] }
-        for name in ["测试过热提醒", "允许，读取 Wi‑Fi", "允许系统通知"] { let p = AlertsPane(feed: feed, ink: .light, store: store, agent: agent); #expect(press(name, in: p) && !words(p).contains(lost)); #expect(try await isLost(p), "\(name)") }
+        for name in ["预览提醒", "允许，读取 Wi‑Fi", "允许系统通知"] { let p = AlertsPane(feed: feed, ink: .light, store: store, agent: agent); #expect(press(name, in: p) && !words(p).contains(lost)); #expect(try await isLost(p), "\(name)") }
     }
     /// 没删成就还是原来那句，不能一直“正在删除…”
     @Test func 没在跑_删历史也说得出来() async throws {

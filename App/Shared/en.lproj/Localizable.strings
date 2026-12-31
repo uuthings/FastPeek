@@ -870,10 +870,8 @@
 "移除“%@”的快捷键" = "Remove the shortcut for “%@”";
 
 /* 设置：提醒 */
-"依次通过灵动岛、吸附球、系统通知提醒" = "Shown in the island, or the bubble, or else as a notification";
 "过热" = "Overheating";
 "系统因温度过高开始降速" = "macOS starts slowing down because of heat";
-"测试" = "Test";
 "内存紧张" = "Low memory";
 "内存压力为“紧张”" = "Memory pressure turns critical";
 "空间不足" = "Almost full";
@@ -897,7 +895,6 @@
 "%@ %@ {unit}，连续 %@ 分钟" = "%@ %@ {unit} for %@ min";
 "系统通知" = "Notifications";
 "已允许" = "Allowed";
-"测试过热提醒" = "Test the overheating alert";
 "连续 %@ 分钟占满至少一个核" = "Uses at least one full core for %@ min";
 "连续 %@ 秒无法连接" = "No connection for %@ s";
 "高于 %@ %%，可拔下电源" = "Above %@ %%, OK to unplug";
@@ -1261,7 +1258,6 @@
 "允许系统通知" = "Allow notifications";
 "未允许" = "Not allowed yet";
 "已开启" = "On";
-"灵动岛和吸附球均停用时使用" = "Used when the island and bubble are off";
 "已删除“%@”" = "“%@” deleted";
 
 /* 世界时钟 */
@@ -1286,6 +1282,10 @@
 "整机 %@" = "system %@";
 "最热的核的温度" = "Hottest core temperature";
 "本次" = "This run";
+"预览提醒" = "Preview";
+"依次通过灵动岛、吸附球、菜单栏图标提醒，均不可见时发送系统通知" = "Shown on the island, the bubble, or the menu bar icon. Sent as a notification if none is visible";
+"灵动岛、吸附球和菜单栏图标均不可见时使用" = "Used when the island, bubble, and menu bar icon are all hidden";
+"灵动岛、吸附球和菜单栏图标均不可见，请允许系统通知" = "The island, bubble, and menu bar icon are all hidden. Allow notifications to get alerts";
 "最近一次，%@" = "Latest, %@";
 "最高功耗" = "Max power";
 "对比 %@" = "vs %@";
