@@ -11,7 +11,7 @@ So far FastPeek has only been tested on an M2 Max with macOS 27. Other Macs and 
 
 ## Install
 
-1. Download [FastPeek-0.1.0-macOS-arm64.dmg](https://updates.uuthings.com/fastpeek/macos/releases/0.1.0-2/FastPeek-0.1.0-macOS-arm64.dmg). [GitHub Releases](https://github.com/uuthings/FastPeek/releases) has the same file.
+1. Download [FastPeek-0.1.1-macOS-arm64.dmg](https://updates.uuthings.com/fastpeek/macos/releases/0.1.1-3/FastPeek-0.1.1-macOS-arm64.dmg). [GitHub Releases](https://github.com/uuthings/FastPeek/releases) has the same file.
 2. Open the DMG and drag FastPeek to Applications.
 3. Open FastPeek, choose what to show on screen in the welcome window, and click Done.
 

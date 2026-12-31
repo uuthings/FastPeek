@@ -2,7 +2,7 @@
 
 [English](#english)
 
-FastPeek 没有账号，没有统计，不上传读数、历史和进程列表。以下按 0.1.0 版的代码逐项列出。
+FastPeek 没有账号，没有统计，不上传读数、历史和进程列表。以下按 0.1.1 版的代码逐项列出。
 
 ## 联网
 
@@ -57,7 +57,7 @@ FastPeek 没有账号，没有统计，不上传读数、历史和进程列表�
 
 ## English
 
-FastPeek has no account and no analytics. It does not upload readings, history, or process lists. This page describes version 0.1.0, item by item, based on its code.
+FastPeek has no account and no analytics. It does not upload readings, history, or process lists. This page describes version 0.1.1, item by item, based on its code.
 
 ### Network connections
 

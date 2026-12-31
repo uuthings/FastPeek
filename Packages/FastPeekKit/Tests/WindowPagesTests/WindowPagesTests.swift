@@ -612,9 +612,9 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
         // Tab 走到叉上，回车也关；页关了，弹窗跟着没
         press("更新日志", in: p); v = try #require(up()); hit(v, 36); #expect(up() === v); hit(v, 48); hit(v, 36); #expect(up() == nil); press("更新日志", in: p); p.leave(); #expect(up() == nil)
     }
-    /// 每版写了什么：新的在上，版本不重，最多六句，每句都归了类，没写日期的只能是最上面那版
+    /// 每版写了什么：新的在上，版本不重，最多十二句，每句都归了类，没写日期的只能是最上面那版
     @Test(arguments: [Language.zh, .en]) func 更新日志写得全(_ l: Language) throws {
-        try speak(l); defer { Tongue.use(.zh) }; let all = News.all; #expect(Set(all.map(\.version)).count == all.count && all.map(\.version) == all.map(\.version).sorted { $0.compare($1, options: .numeric) == .orderedDescending } && all.dropFirst().allSatisfy { $0.day != nil } && all.allSatisfy { (1...6).contains($0.what.count) })
+        try speak(l); defer { Tongue.use(.zh) }; let all = News.all; #expect(Set(all.map(\.version)).count == all.count && all.map(\.version) == all.map(\.version).sorted { $0.compare($1, options: .numeric) == .orderedDescending } && all.dropFirst().allSatisfy { $0.day != nil } && all.allSatisfy { (1...12).contains($0.what.count) })
         #expect(all.allSatisfy { $0.what.allSatisfy { $0.kind > 0 } }, "软件自带的每一句都要归类")
         for now in ["0.1.0", "9.9.9"] { let v = News.page(News.list(nil), now: now, ink: .light); #expect(v.frame.width == Kit.Reader.room && cut(v).isEmpty && WindowPagesTests.all(Tag.self, in: v).flatMap(words) == (now == "0.1.0" ? [L("当前版本")] : []) && heard(v).count == all.count) }
     }

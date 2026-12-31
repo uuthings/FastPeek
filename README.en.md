@@ -30,7 +30,7 @@ Screenshots use sample data and show the Chinese interface. FastPeek is availabl
 
 ## Download
 
-[Download FastPeek 0.1.0](https://updates.uuthings.com/fastpeek/macos/releases/0.1.0-2/FastPeek-0.1.0-macOS-arm64.dmg), or get it from [GitHub Releases](https://github.com/uuthings/FastPeek/releases).
+[Download FastPeek 0.1.1](https://updates.uuthings.com/fastpeek/macos/releases/0.1.1-3/FastPeek-0.1.1-macOS-arm64.dmg), or get it from [GitHub Releases](https://github.com/uuthings/FastPeek/releases).
 
 - Requires a Mac with Apple silicon and macOS 14 or later. Intel is not supported.
 - So far it has only been tested on an M2 Max with macOS 27. Other Macs and macOS versions are untested.

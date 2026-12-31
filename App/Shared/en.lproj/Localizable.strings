@@ -1662,6 +1662,14 @@
 "新增" = "New";
 "优化" = "Improved";
 "修复" = "Fixed";
+"历史页可自定义时间范围，按天、小时或分钟填写" = "Set a custom time range in History, in days, hours, or minutes";
+"历史页上方的卡片可切换为最高、平均或最低值" = "Switch the cards in History between max, average, and min";
+"点击历史图中的柱，可查看那个月、那一周或那一天" = "Click a bar in a History chart to open that month, week, or day";
+"灵动岛和吸附球均未开启时，提醒显示在菜单栏图标下方" = "See alerts under the menu bar icon when the island and bubble are both off";
+"历史页可查看保留的全部记录，保留时间最多可设为 9999 天" = "Browse everything History has kept, and keep it for up to 9999 days";
+"提醒页的“预览提醒”按当前显示位置弹出示例" = "Preview in Alerts shows a sample where alerts currently appear";
+"更新日志按新增、优化和修复分组，隔几版更新时逐版列出" = "See release notes grouped by type, for every version since the one installed";
+"灵动岛分为两块时，左右宽度保持一致" = "Both pieces of the island now have the same width";
 "菜单栏图标和面板显示 CPU、GPU、温度、内存、磁盘、网络和电池" = "See CPU, GPU, temperature, memory, disk, network, and battery in the menu bar and panel";
 "可启用灵动岛和吸附球，并选择平时显示的读数" = "Turn on the island and bubble, and choose what they show";
 "可查看历史曲线和峰值，记录默认保留一年" = "Browse history charts and peaks, kept for one year by default";

@@ -30,7 +30,7 @@
 
 ## 下载
 
-[下载 FastPeek 0.1.0](https://updates.uuthings.com/fastpeek/macos/releases/0.1.0-2/FastPeek-0.1.0-macOS-arm64.dmg)，或前往 [GitHub Releases](https://github.com/uuthings/FastPeek/releases)。
+[下载 FastPeek 0.1.1](https://updates.uuthings.com/fastpeek/macos/releases/0.1.1-3/FastPeek-0.1.1-macOS-arm64.dmg)，或前往 [GitHub Releases](https://github.com/uuthings/FastPeek/releases)。
 
 - 需要苹果芯片的 Mac，macOS 14 或更新版本，不支持 Intel。
 - 目前只在 M2 Max、macOS 27 上实测，其他机型和系统尚未实测。
