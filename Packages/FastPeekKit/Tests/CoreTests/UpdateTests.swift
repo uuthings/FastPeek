@@ -66,7 +66,41 @@ import Testing
     }
 }
 
+@Suite struct 查到的新版 {
+    typealias Found = UpdateState.Found
+    func one(_ build: Int, _ notes: String = "", _ date: String = "") -> Found { .init(version: "0.1.\(build)", build: "\(build)", notes: notes, bytes: 1e6, date: date) }
+    let newer: (String, String) -> Bool = { $0.compare($1, options: .numeric) == .orderedDescending }
+
+    /// 0.1.0 存下的里面没有日期、也没有中间几版。照样读得出，不能连“有新版”一起丢了
+    @Test @MainActor func 旧版存下的照样读得出() throws {
+        let old = #"{"clock":{"fails":0,"good":800000000,"waiting":false},"done":0,"found":{"build":"3","bytes":2100000,"notes":"第一条","version":"0.1.1"},"phase":"idle","skipped":"3","swapped":{"build":"2","bytes":1,"notes":"甲","version":"0.1.0"}}"#
+        let id = "com.uuthings.fastpeek.test.\(UUID().uuidString)", file = URL.temporaryDirectory.appending(path: id), d = UserDefaults(suiteName: file.path)!; defer { d.removePersistentDomain(forName: file.path); try? FileManager.default.removeItem(atPath: file.path + ".plist") }
+        d.set(old, forKey: UpdateState.channel); let s = UpdateLink(owner: true, id: id, defaults: d).state
+        #expect(s.found == Found(version: "0.1.1", build: "3", notes: "第一条", bytes: 2.1e6) && s.found?.date == "" && s.found?.older == [] && s.swapped?.version == "0.1.0" && s.skipped == "3" && s.clock.good != nil)
+        // 新加的两样写坏了，也只丢它们自己；没有版本号的不算查到
+        let bad = try JSONDecoder().decode(Found.self, from: Data(#"{"version":"1","build":"9","notes":"","bytes":1,"date":7,"older":"坏的"}"#.utf8)); #expect(bad == Found(version: "1", build: "9", notes: "", bytes: 1))
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(Found.self, from: Data(#"{"notes":""}"#.utf8)) }
+    }
+    /// 比正在用的新、又比查到的旧的，每一版都收下，从新到旧。清单里先后乱着、正在用的、更旧的、更新的都不影响
+    @Test func 中间几版都收下() {
+        let all = [one(2), one(5), one(1), one(10), one(4, "丁", "Tue, 22 Dec 2026 23:30:00 +0800"), one(3), one(11)]
+        #expect(one(10).with(all, since: "2", newer: newer).older.map(\.build) == ["5", "4", "3"] && one(10).with(all, since: "2", newer: newer).older[1] == all[4], "说明和日期照带着")
+        #expect(one(3).with(all, since: "2", newer: newer).older.isEmpty && one(10).with([], since: "2", newer: newer).older.isEmpty)
+        let far = one(100).with((1...100).map { one($0) }, since: "1", newer: newer); #expect(far.older.count == 19 && far.older.first?.build == "99" && far.older.last?.build == "81", "连自己最多 20 版，留新的")
+    }
+    /// 装好以后不靠清单，说明和中间几版都不留
+    @Test func 装好以后只记是哪一版() { var f = one(5, "甲", "Tue"); f.older = [one(4)]; #expect(f.installed == one(5)) }
+}
+
 @Suite(.serialized) @MainActor struct 两个程序说更新的事 {
+    /// 最多的时候：20 版，每版中英各六句，照样传得过去、存得下来
+    @Test func 二十版也传得过去() async throws {
+        let id = "com.uuthings.fastpeek.test.\(UUID().uuidString)", file = URL.temporaryDirectory.appending(path: id), d = UserDefaults(suiteName: file.path)!; defer { d.removePersistentDomain(forName: file.path); try? FileManager.default.removeItem(atPath: file.path + ".plist") }
+        func one(_ n: Int) -> UpdateState.Found { .init(version: "0.\(n).0", build: "\(n)", notes: "<ul lang=\"zh-Hans\">" + String(repeating: "<li>新增：可查看历史曲线和峰值，记录默认保留一年，保留的记录均可查看</li>", count: 6) + "</ul><ul lang=\"en\">" + String(repeating: "<li>New: Pick a custom range on the History page and browse everything that is kept</li>", count: 6) + "</ul>", bytes: 2e6, date: "Tue, 22 Dec 2026 23:30:00 +0800") }
+        let f = one(100).with((1...100).map(one), since: "1") { Int($0)! > Int($1)! }, agent = UpdateLink(owner: true, id: id, defaults: d), window = UpdateLink(owner: false, id: id, defaults: d); #expect(f.older.count == 19)
+        let size = try JSONEncoder().encode(f).count; #expect(size < 64_000, "一共 \(size) 字节"); agent.set { $0.found = f }; for _ in 0..<100 where window.state.found == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(window.state.found == f && UpdateLink(owner: true, id: id, defaults: d).state.found == f)
+    }
     @Test func 大窗口说要查_常驻程序说查到了() async throws {
         // 名字写成路径，存到临时目录里，不在偏好设置里留东西
         let id = "com.uuthings.fastpeek.test.\(UUID().uuidString)", file = URL.temporaryDirectory.appending(path: id), d = UserDefaults(suiteName: file.path)!

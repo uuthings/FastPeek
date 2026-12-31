@@ -52,6 +52,16 @@ func heard(_ v: NSView) -> [String] {
 
 /// 放进一个不上屏的窗口，格子里才打得了字。窗口要有人留着
 func host(_ p: NSView) -> NSWindow { let w = NSWindow(contentRect: p.frame, styleMask: .borderless, backing: .buffered, defer: true); w.isReleasedWhenClosed = false; w.contentView = p; return w }
+/// 在弹窗里按一个键
+func hit(_ v: Kit.Reader, _ c: UInt16, _ m: NSEvent.ModifierFlags = []) { v.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!) }
+/// 测试里替系统说一声“键盘导航开着”，做完还原
+func withKeys(_ f: () throws -> Void) rethrows {
+    let on: @convention(block) (AnyObject) -> Bool = { _ in true }; _ = NSApplication.shared; let m = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isFullKeyboardAccessEnabled))!, was = method_setImplementation(m, imp_implementationWithBlock(on)); defer { method_setImplementation(m, was) }; try f()
+}
+/// 一行字写的什么
+func read(_ l: TextLine) -> String { (Swift.Mirror(reflecting: l).children.first { $0.label == "runs" }?.value as? [TextLine.Run] ?? []).map(\.text).joined() }
+/// 清单里的一版，写了 n 条，都没归类
+func many(_ n: Int, _ version: String = "0.2.0") -> UpdateState.Found { .init(version: version, build: "2", notes: (1...n).map { "第 \($0) 条" }.joined(separator: "\n"), bytes: 2.1e6) }
 /// 点进这一格，把原来的全换成 t，还没离开
 func type(_ t: String, _ e: Entry) throws {
     e.focus(); let v = try #require(e.window?.fieldEditor(false, for: nil) as? NSTextView); v.selectAll(nil); v.insertText(t, replacementRange: NSRange(location: NSNotFound, length: 0)); #expect(e.isEditing)
@@ -512,29 +522,44 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
         var u = UpdateState(); func now(_ f: (inout UpdateState) -> Void = { _ in }) -> UpdateCard.Words { f(&u); return .init(u, self.now) }; var w = now()
         #expect(w.title == "尚未检查" && w.tip == "仅查询版本，不发送电脑信息" && w.note.isEmpty && w.button == "检查更新" && w.ask == .check); w = now { $0.clock.good = self.now.addingTimeInterval(-20) }; #expect(w.title == "已是最新版本" && w.note == "上次检查：刚刚" && w.tip.isEmpty); w = now { $0.clock.good = self.now.addingTimeInterval(-60) }; #expect(w.title == "已是最新版本" && w.note.hasPrefix("上次检查：今天 "))
         w = now { $0.phase = .checking }; #expect(w.isWaiting && w.title == "正在检查" && w.note.hasPrefix("上次检查：今天 ") && w.button == "检查更新")
-        w = now { $0.phase = .idle; $0.found = .init(version: "0.2.0", build: "2", notes: "<ul><li>打开更快</li></ul>", bytes: 1.6e6) }; #expect(w.title == "有新版 0.2.0" && w.note == "大小 1.6 MB" && w.tip == "更新后自动重新打开，设置和历史保持不变" && w.what == ["打开更快"] && w.look == .go && w.ask == .install); #expect(now { $0.phase = .checking }.title == "有新版 0.2.0", "后台又去查，不闪一下")
-        w = now { $0.phase = .loading; $0.done = 0.426 }; #expect(w.title == "正在下载 0.2.0" && w.note == "0.7 MB，共 1.6 MB" && w.done == 0.426 && w.button == "取消" && w.ask == .cancel && !w.isWaiting)
+        w = now { $0.phase = .idle; $0.found = .init(version: "0.2.0", build: "2", notes: "<ul><li>打开更快</li></ul>", bytes: 1.6e6) }; #expect(w.title == "有新版 0.2.0" && w.note == "大小 1.6 MB" && w.tip.isEmpty && w.hasNews && w.look == .go && w.ask == .install && w.canInstall); w = now { $0.phase = .checking }; #expect(w.title == "有新版 0.2.0" && w.hasNews && !w.canInstall, "后台又去查，不闪一下，这会儿装不了")
+        w = now { $0.phase = .loading; $0.done = 0.426 }; #expect(w.title == "正在下载 0.2.0" && w.note == "0.7 MB，共 1.6 MB" && w.done == 0.426 && w.button == "取消" && w.ask == .cancel && !w.isWaiting && !w.hasNews)
         // 正解开、正换着，都不能停，写的也一样：“取消”还在，只是淡着
         for x in [UpdateState.Phase.unpacking, .installing] { w = now { $0.phase = x }; #expect(w.title == "正在安装" && w.note == "即将重新打开" && w.button == "取消" && w.isWaiting && w.done == 1 && !w.isBad, "\(x)") }
         // 没成的：状态写成红的，怎么回事、怎么办写在下面，再试的是刚才那一样
-        w = now { $0.phase = .idle; $0.trouble = .init("下载中断", "网络已断开，0.2.0 尚未安装", .install) }; #expect(w.isBad && w.title == "下载中断" && w.tip == "网络已断开，0.2.0 尚未安装" && w.note == "大小 1.6 MB" && w.button == "重试" && w.ask == .install && w.what.isEmpty)
+        w = now { $0.phase = .idle; $0.trouble = .init("下载中断", "网络已断开，0.2.0 尚未安装", .install) }; #expect(w.isBad && w.title == "下载中断" && w.tip == "网络已断开，0.2.0 尚未安装" && w.note == "大小 1.6 MB" && w.button == "重试" && w.ask == .install && w.canInstall && !w.hasNews)
         w = now { $0.trouble = .init("检查失败", "网络未连接，无法获取版本信息", .check) }; #expect(w.isBad && w.note.hasPrefix("上次检查：") && w.ask == .check)
-        w = now { $0.trouble = nil; $0.swapped = $0.found; $0.found = nil }; #expect(w.title == "已更新" && w.note == "刚刚完成" && w.what == ["打开更快"] && w.button == "关闭" && w.ask == .seen)
+        w = now { $0.trouble = nil; $0.swapped = $0.found; $0.found = nil }; #expect(w.title == "已更新" && w.note == "刚刚完成" && w.hasNews && !w.canInstall && w.button == "关闭" && w.ask == .seen)
     }
-    /// 更新那张卡跟着常驻程序走，点什么就请它做什么
-    @Test func 更新卡片走一遍() {
+    /// 更新那张卡跟着常驻程序走，点什么就请它做什么。改了什么不写在卡里，写得再多也和平时一样高
+    @Test func 更新卡片走一遍() throws {
         var asked: [UpdateState.Ask] = [], u = UpdateState(); let update = UpdateLink(showing: u), p = SelfPane(feed: Fixture.idle.feed(), ink: .light, store: SettingsStore(inMemory: Settings()), update: update), card = all(UpdateCard.self, in: p)[0]; update.onAsk = { asked.append($0) }
-        func turn(_ f: @escaping (inout UpdateState) -> Void) -> CGFloat { f(&u); update.set { $0 = u }; return card.frame.height }
-        #expect(press("检查更新", in: card)); let low = turn { $0.phase = .checking }; #expect(!press("检查更新", in: card), "正查着，不能再点")
-        let found = turn { $0.phase = .idle; $0.found = .init(version: "0.2.0", build: "2", notes: "甲\n乙", bytes: 1.6e6) }; #expect(found > low && words(card).contains("乙") && press("更新", in: card))
-        let loading = turn { $0.phase = .loading; $0.done = 0.4 }; #expect(loading > low && press("取消", in: card) && asked == [.check, .install, .cancel]); _ = turn { $0.phase = .installing }; #expect(!press("取消", in: card) && asked.count == 3)
-        // 卡片高矮变了，下面那一行跟着挪，不叠在一起
-        let next = all(SettingRow.self, in: p)[0]; #expect(card.superview === next.superview && next.frame.minY == card.frame.maxY); p.leave()
+        let log = try #require(all(PushButton.self, in: p).first { $0.accessibilityLabel() == "更新日志" }?.superview), auto = all(SettingRow.self, in: p)[0]
+        func turn(_ f: @escaping (inout UpdateState) -> Void) -> CGFloat {
+            f(&u); update.set { $0 = u }
+            // 卡片高矮变了，下面的跟着挪，不叠在一起
+            #expect(log.frame.minY == card.frame.maxY + 16 && auto.convert(auto.bounds, to: p.list).minY == log.convert(log.bounds, to: p.list).maxY + 16 + 16 + 6); return card.frame.height
+        }
+        let calm = turn { $0.clock.good = self.now }; #expect(calm == 64 && press("检查更新", in: card)); #expect(turn { $0.phase = .checking } == calm && !press("检查更新", in: card), "正查着，不能再点")
+        for n in [1, 100] { let high = turn { $0.phase = .idle; $0.found = many(n) }; #expect(high == calm && !words(card).contains { $0.contains("第 1 条") } && words(card).contains("查看更新内容")) }; #expect(press("更新", in: card))
+        #expect(turn { $0.phase = .loading; $0.done = 0.4 } == calm + 22 && !words(card).contains("查看更新内容") && press("取消", in: card) && asked == [.check, .install, .cancel]); _ = turn { $0.phase = .installing }; #expect(!press("取消", in: card) && asked.count == 3)
+        #expect(turn { $0.phase = .idle; $0.trouble = .init("下载中断", "网络已断开，0.2.0 尚未安装", .install) } == calm + 34 && !words(card).contains("查看更新内容"))
+        #expect(turn { $0.trouble = nil; $0.swapped = many(100); $0.found = nil } == calm && words(card).contains("查看更新内容")); p.leave()
+    }
+    /// 状态后面那几个蓝字：紧跟着状态，点了打开更新日志，键盘能停上去，关掉以后回到它。中英都放得下
+    @Test(arguments: [Language.zh, .en]) func 查看更新内容(_ l: Language) throws {
+        try speak(l); defer { Tongue.use(.zh) }; let still = Motion.forcedOff, was = SelfPane.version; Motion.forcedOff = true; SelfPane.version = "10.10.10"; defer { Motion.forcedOff = still; SelfPane.version = was }
+        for f in [{ $0.found = many(3, "10.10.11") }, { $0.swapped = many(3, "10.10.10") }] as [(inout UpdateState) -> Void] {
+            var u = UpdateState(); f(&u); let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), UpdateLink(showing: u)), w = host(p), card = all(UpdateCard.self, in: p)[0], see = try #require(all(TextButton.self, in: card).first)
+            let title = try #require(card.layer?.sublayers?.compactMap { $0 as? TextLine }.first { read($0) == card.now?.title }), note = try #require(card.layer?.sublayers?.compactMap { $0 as? TextLine }.first { read($0) == card.now?.note })
+            #expect(cut(card).isEmpty && see.accessibilityLabel() == L("查看更新内容") && see.frame.height == 24 && (0...4).contains(see.frame.minX - title.frame.maxX) && see.frame.maxX + 16 <= note.frame.minX, "\(see.frame) \(title.frame) \(note.frame)")
+            try withKeys { #expect(see.acceptsFirstResponder && w.makeFirstResponder(see) && see.accessibilityPerformPress()); let v = try #require(all(Kit.Reader.self, in: p).first); #expect(w.firstResponder === v); hit(v, 53); #expect(all(Kit.Reader.self, in: p).isEmpty && w.firstResponder === see) }; p.leave()
+        }
     }
     /// 从“更新到 x”点过来：滚回最上面那张卡片，亮一圈。别的页不管
     @Test func 从有新版点过来() throws {
         var u = UpdateState(); u.found = .init(version: "0.2.0", build: "2", notes: (1...12).map { "第 \($0) 条" }.joined(separator: "\n"), bytes: 1.6e6)
-        let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), UpdateLink(showing: u)); p.setFrameSize(NSSize(width: WindowPane.width, height: 300)); let scroll = try #require(all(NSScrollView.self, in: p).first), top = { scroll.contentView.bounds.minY }
+        let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), UpdateLink(showing: u)); p.setFrameSize(NSSize(width: WindowPane.width, height: 200)); let scroll = try #require(all(NSScrollView.self, in: p).first), top = { scroll.contentView.bounds.minY }
         func lit(_ v: NSView) -> Bool { v.layer?.sublayers?.contains { $0.animation(forKey: "light") != nil } == true || v.subviews.contains(where: lit) }
         p.scroll(to: all(SettingRow.self, in: p).last!); #expect(top() > 100 && !lit(p)); p.point(to: .update); #expect(top() == 0 && lit(p)); p.leave()
         let q = try page(.general, Fixture.idle.feed(), SettingsStore(inMemory: Settings())); q.point(to: .update); #expect(!lit(q)); q.leave()
@@ -544,54 +569,102 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
         let was = SelfPane.visit; defer { SelfPane.visit = was }; var went: [URL] = []; SelfPane.visit = { went.append($0) }
         let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings())); #expect(words(p).contains("FastPeek") && press("在 GitHub 中打开", in: p) && went.map(\.absoluteString) == ["https://github.com/uuthings/FastPeek"]); p.leave()
     }
-    /// 最下面那张卡：前三行用浏览器打开；四个按钮一样宽，念得出名字
+    /// 第一张卡里的三个按钮：靠左一排，更新日志是弹窗，另外两个用浏览器打开。最底下两处灰字也去浏览器，读屏软件念成链接
     @Test(arguments: [Language.zh, .en]) func 关于页去别处(_ l: Language) throws {
         try speak(l); defer { Tongue.use(.zh) }; let was = SelfPane.visit; defer { SelfPane.visit = was }; var went: [String] = []; SelfPane.visit = { went.append($0.absoluteString) }
-        let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings())), names = [L("官方网站"), L("反馈问题"), L("隐私说明"), L("开源许可")], b = names.compactMap { n in all(PushButton.self, in: p).first { $0.accessibilityLabel() == n } }
-        #expect(b.count == 4 && Set(b.map(\.frame.width)).count == 1 && b[2].accessibilityHelp() == L("读数和历史仅保存在本机") && cut(p).isEmpty && all(SettingRow.self, in: p).allSatisfy { squeezed($0) == nil })
-        for x in b.prefix(3) { #expect(x.accessibilityPerformPress()) }
-        #expect(went == ["https://uuthings.com/products/fastpeek/", "https://github.com/uuthings/FastPeek/issues", "https://github.com/uuthings/FastPeek/blob/main/PRIVACY.md"]); p.leave()
+        let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings())), row = all(PushButton.self, in: p).filter { !all(Glyph.self, in: $0).isEmpty }, links = all(TextButton.self, in: p).filter { !$0.isHidden }, both = row.map { $0 as Press } + links.map { $0 as Press }
+        #expect(row.map { $0.accessibilityLabel() } == [L("更新日志"), L("官方网站"), L("反馈问题")] && row.map(\.frame.minX) == [0, row[0].frame.width + 8, row[0].frame.width + row[1].frame.width + 16] && row.allSatisfy { $0.frame.height == 28 && $0.frame.width >= 80 })
+        #expect(links.map { $0.accessibilityLabel() } == [L("隐私说明"), L("Apache 2.0 许可证")] && links.allSatisfy { $0.accessibilityRole() == .link && $0.frame.height == 24 } && row.allSatisfy { $0.accessibilityRole() == .button })
+        #expect(cut(p).isEmpty && all(SettingRow.self, in: p).allSatisfy { squeezed($0) == nil }); for x in both.dropFirst() { #expect(x.accessibilityPerformPress()) }
+        #expect(went == ["https://uuthings.com/products/fastpeek/", "https://github.com/uuthings/FastPeek/issues", "https://github.com/uuthings/FastPeek/blob/main/PRIVACY.md", "https://github.com/uuthings/FastPeek/blob/main/LICENSE"])
+        withKeys { let w = host(p); w.recalculateKeyViewLoop(); w.makeFirstResponder(row[0]); var met: [NSView] = []; while let v = w.firstResponder as? NSView, !met.contains(v), met.count < 50 { met.append(v); w.selectNextKeyView(nil) }; for x in both { #expect(met.contains(x), "Tab 走不到“\(x.accessibilityLabel() ?? "")”") } }; p.leave()
     }
-    /// 开源许可：先写自己的，再写别人的，一字不少；几百行只画看得见的那几十行，滚到底也写得出来
-    @Test func 开源许可弹窗() throws {
-        let home = #filePath.components(separatedBy: "/Packages/")[0], text = try String(contentsOfFile: home + "/App/Window/Licenses.txt", encoding: .utf8), was = Licenses.text; defer { Licenses.text = was }; Licenses.text = { text }
-        let parts = text.components(separatedBy: "\n\n\n"); #expect(parts.count == 3 && parts[0].hasPrefix("FastPeek") && parts[0].contains("Apache License, Version 2.0") && parts[1].contains("Sparkle") && parts[2].contains("Stats"))
+    /// 最底下那行灰字：地方够就沉在窗口底，不够就跟在最后一张卡后面，隔 16，压不住卡片。左右居中
+    @Test func 关于页底下那行字() throws {
+        var u = UpdateState(); u.trouble = .init("检查失败", "网络未连接，无法获取版本信息", .check); let update = UpdateLink(showing: u), p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), update), foot = try #require(all(TextButton.self, in: p).last?.superview), paper = try #require(foot.superview); var sunk = 0, pushed = 0
+        for high in stride(from: CGFloat(200), through: 1200, by: 50) {
+            for clear in [true, false] {
+                update.set { $0.trouble = clear ? nil : u.trouble }; p.setFrameSize(NSSize(width: WindowPane.width, height: high)); let view = try #require(p.list.enclosingScrollView).contentView.bounds.height, end = p.list.frame.maxY
+                #expect(foot.frame.minY >= end + 16 && paper.frame.height == foot.frame.maxY + 16 && abs(foot.frame.midX - paper.frame.width / 2) <= 0.5); if view > end + 56 { sunk += 1; #expect(paper.frame.height == view) } else { pushed += 1; #expect(foot.frame.minY == end + 16) }
+            }
+        }
+        #expect(sunk > 4 && pushed > 4); p.leave()
+    }
+    /// 软件里不再放许可原文的弹窗，但原文要跟着安装包走：这份文件不能丢，自己的和用到的两家都在，工程也还把它装进去
+    @Test func 许可原文还在安装包里() throws {
+        let home = #filePath.components(separatedBy: "/Packages/")[0], text = try String(contentsOfFile: home + "/App/Window/Licenses.txt", encoding: .utf8), parts = text.components(separatedBy: "\n\n\n")
+        #expect(parts.count == 3 && parts[0].hasPrefix("FastPeek") && parts[0].contains("Apache License, Version 2.0") && parts[1].contains("Sparkle") && parts[1].contains("Colin Percival") && parts[2].contains("Stats") && parts[2].contains("Serhiy Mytrovtsiy"))
         for f in ["/Vendor/Sparkle-LICENSE.txt", "/Packages/FastPeekKit/Sources/Probe/LICENSE-Stats.txt"] { if let own = try? String(contentsOfFile: home + f, encoding: .utf8) { #expect(text.contains(own), "\(f) 要原样在里面") } }
-        let still = Motion.forcedOff; Motion.forcedOff = true; defer { Motion.forcedOff = still }
-        let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings())), w = host(p); p.setFrameSize(NSSize(width: WindowPane.width, height: 720)); #expect(press("开源许可", in: p))
-        let v = try #require(all(Kit.Reader.self, in: w.contentView!).first), body = try #require(all(Licenses.self, in: v).first), y = { all(ThinScroll.self, in: v)[0].contentView.bounds.minY }
-        func hit(_ c: UInt16, _ m: NSEvent.ModifierFlags = []) { v.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!) }
-        #expect(w.firstResponder === v && v.accessibilityLabel() == "开源许可" && v.face.frame.height == 520 && body.frame.height > 1500)
-        #expect(words(body)[0].hasPrefix("FastPeek") && words(body).count < 60 && cut(v).isEmpty); #expect(body.layer!.sublayers!.count < 70)
-        // 上下键、空格翻正文；到头就停
-        #expect(y() == 0); hit(119); let end = y(); #expect(end > 0 && words(body).last?.hasSuffix("SOFTWARE.") == true && words(body).count < 60 && !words(body).contains { $0.hasPrefix("FastPeek") })
-        hit(125); #expect(y() == end); hit(115); #expect(y() == 0 && words(body).contains { $0.hasPrefix("FastPeek") }); hit(49); #expect(y() > 0); hit(49, .shift); #expect(y() == 0)
-        // 读屏软件听得到全文，不管滚到哪儿
-        let said = heard(body).joined(separator: " "); #expect(said.contains("Apache License") && said.contains("Colin Percival") && said.contains("Serhiy Mytrovtsiy")); hit(53); #expect(w.contentView!.subviews.allSatisfy { !($0 is Kit.Reader) }); p.leave()
-    }
-    /// 原文折过的行接回一段，条目、短行、空行照旧
-    @Test func 许可原文接成段() {
-        let long = String(repeating: "a", count: 60); #expect(Licenses.paragraphs("\(long)\n\(long)\nend.\nnext\n\n\(long)\n1. one") == ["\(long) \(long) end.", "next", "", long, "1. one"])
+        #expect(try String(contentsOfFile: home + "/project.yml", encoding: .utf8).contains("includes: [main.c, Licenses.txt]"))
     }
     /// 更新日志：按钮点得开，从“查看更新内容”点过来也开得了；叉、Esc、点暗的地方都关，键盘回到按钮上
     @Test func 更新日志弹窗() throws {
         let p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings())), w = host(p); p.setFrameSize(NSSize(width: WindowPane.width, height: 720)); let b = try #require(all(PushButton.self, in: p).first { $0.accessibilityLabel() == "更新日志" })
-        let still = Motion.forcedOff; Motion.forcedOff = true; defer { Motion.forcedOff = still }; func up() -> Kit.Reader? { all(Kit.Reader.self, in: p.window?.contentView ?? p).first }; func hit(_ v: Kit.Reader, _ c: UInt16, _ m: NSEvent.ModifierFlags = []) { v.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: m, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: c)!) }
+        let still = Motion.forcedOff; Motion.forcedOff = true; defer { Motion.forcedOff = still }; func up() -> Kit.Reader? { all(Kit.Reader.self, in: p.window?.contentView ?? p).first }
         func click(_ v: Kit.Reader, _ at: CGPoint) { v.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: v.convert(at, to: nil), modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!) }
         // 系统没开“键盘导航”时，按钮接不了键盘，弹窗放手就行
         func isBack() -> Bool { b.acceptsFirstResponder ? w.firstResponder === b : !(w.firstResponder is NSView) }
         #expect(up() == nil && press("更新日志", in: p)); var v = try #require(up()); let said = words(v.face)
-        #expect(w.firstResponder === v && v.accessibilityLabel() == "更新日志" && v.face.frame.width == 480 && v.face.frame.height <= 520 && News.all.allSatisfy { said.contains($0.version) } && cut(v).isEmpty)
+        #expect(w.firstResponder === v && v.accessibilityLabel() == "更新日志" && v.face.frame.width == 520 && v.face.frame.height <= 560 && News.all.allSatisfy { said.contains($0.version) } && cut(v).isEmpty)
         click(v, CGPoint(x: v.face.frame.midX, y: v.face.frame.midY)); #expect(up() === v, "点在卡片上不关"); hit(v, 53); #expect(up() == nil && isBack())
         p.point(to: .news); v = try #require(up()); p.point(to: .news); #expect(all(Kit.Reader.self, in: w.contentView!).count == 1); v = try #require(up()); click(v, CGPoint(x: 4, y: 4)); #expect(up() == nil && isBack())
         press("更新日志", in: p); v = try #require(up()); #expect(press("关闭", in: v) && up() == nil && isBack())
         // Tab 走到叉上，回车也关；页关了，弹窗跟着没
         press("更新日志", in: p); v = try #require(up()); hit(v, 36); #expect(up() === v); hit(v, 48); hit(v, 36); #expect(up() == nil); press("更新日志", in: p); p.leave(); #expect(up() == nil)
     }
-    /// 每版写了什么：新的在上，版本不重，最多六句，没写日期的只能是最上面那版
+    /// 每版写了什么：新的在上，版本不重，最多六句，每句都归了类，没写日期的只能是最上面那版
     @Test(arguments: [Language.zh, .en]) func 更新日志写得全(_ l: Language) throws {
         try speak(l); defer { Tongue.use(.zh) }; let all = News.all; #expect(Set(all.map(\.version)).count == all.count && all.map(\.version) == all.map(\.version).sorted { $0.compare($1, options: .numeric) == .orderedDescending } && all.dropFirst().allSatisfy { $0.day != nil } && all.allSatisfy { (1...6).contains($0.what.count) })
-        for now in ["0.1.0", "9.9.9"] { let v = News.page(now, ink: .light); #expect(v.frame.width == Kit.Reader.room && cut(v).isEmpty && words(v).contains(L("当前版本")) == (now == "0.1.0") && heard(v).count == all.count) }
+        #expect(all.allSatisfy { $0.what.allSatisfy { $0.kind > 0 } }, "软件自带的每一句都要归类")
+        for now in ["0.1.0", "9.9.9"] { let v = News.page(News.list(nil), now: now, ink: .light); #expect(v.frame.width == Kit.Reader.room && cut(v).isEmpty && WindowPagesTests.all(Tag.self, in: v).flatMap(words) == (now == "0.1.0" ? [L("当前版本")] : []) && heard(v).count == all.count) }
+    }
+    /// 更新清单里的一条，照开头的词归类，那个词不再写出来。冒号全角半角、中英都认；不是这么开头的原样列
+    @Test func 一条归哪一类() {
+        for (line, want) in [("新增：甲", .new("甲")), ("优化:乙", .better("乙")), ("修复 ： 丙", .fixed("丙")), ("New: A", .new("A")), ("Improved: B: C", .better("B: C")), ("Fixed：D", .fixed("D")), ("fixed: e", .fixed("e")), ("新增：第一行\n第二行", .new("第一行\n第二行")),
+                             ("新增功能：甲", .plain("新增功能：甲")), ("新增甲", .plain("新增甲")), ("新增：", .plain("新增：")), ("News: A", .plain("News: A")), ("一句话", .plain("一句话")), ("这次新增：甲", .plain("这次新增：甲"))] as [(String, Change)] { #expect(Change.read(line) == want, "\(line)") }
+    }
+    /// 一版里分组写：没写类别的在最前面、没有组名，再是新增、优化、修复；没有的那一组不写。读屏软件一版念一段
+    @Test func 一版分几组() {
+        let v = News.page([News(version: "2.0", day: (2026, 3, 9), what: [.fixed("丁"), .new("乙"), .plain("甲"), .new("丙")]), News(version: "1.0", day: nil, what: [.better("戊")])], now: "1.0", new: "2.0", ink: .light)
+        #expect(words(v).filter { !$0.contains("月") } == ["2.0", "甲", "新增", "乙", "丙", "修复", "丁", "1.0", "优化", "戊", "新版", "当前版本"] && words(v).count { $0.contains("月") } == 1, "\(words(v))"); let said = heard(v); #expect(said.count == 2 && said[0].contains("新版") && said[1].contains("当前版本"), "\(said)")
+        let tags = all(Tag.self, in: v); #expect(tags.count == 2 && tags.allSatisfy { $0.frame.height == 18 && $0.frame.minX > 6 }); #expect(v.layer!.sublayers!.count { $0.frame.height == 1 && $0.frame.width == v.frame.width } == 1, "两版之间一条细线，头尾都没有")
+    }
+    /// 隔了几版：清单里的接在软件自带的上面，从新到旧，软件里已经有的不再列一遍。没查到新版、装好以后，只看自带的
+    @Test func 弹窗列哪几版() throws {
+        let own = News.all.map(\.version); #expect(News.list(nil).map(\.version) == own); var f = many(2, "9.2.0"); #expect(News.list(f).map(\.version) == ["9.2.0"] + own)
+        f.older = [many(1, "9.1.0"), many(1, "9.1.0"), many(1, own[0])]; let list = News.list(f); #expect(list.map(\.version) == ["9.2.0", "9.1.0"] + own && list[0].what == [.plain("第 1 条"), .plain("第 2 条")] && list[2].what == News.all[0].what, "自带的那份写得全，不用清单里的")
+        // 清单里中英写在一起，照界面的语言挑一份，再照开头的词归类
+        f.notes = #"<ul lang="zh-Hans"><li>新增：甲</li><li>修复:乙</li></ul><ul lang="en"><li>New: A</li><li>Fixed: B</li></ul>"#; #expect(News.list(f)[0].what == [.new("甲"), .fixed("乙")]); try speak(.en); defer { Tongue.use(.zh) }; #expect(News.list(f)[0].what == [.new("A"), .fixed("B")])
+    }
+    /// 日期照清单写的那一天，在哪个时区看都一样。没写、写错的不猜
+    @Test func 清单里的日期() {
+        for (s, want) in [("Tue, 22 Dec 2026 23:30:00 +0800", "2026-12-22"), ("Tue, 22 Dec 2026 00:10:00 -1100", "2026-12-22"), ("1 Jan 2027 08:00:00 GMT", "2027-1-1"), ("Mon, 02 March 2026 08:00:00 +0000", "2026-3-2"), ("", ""), ("昨天", ""), ("Tue, 31 Feb 2026 08:00:00 +0800", ""), ("Tue, 12 Foo 2026 08:00:00 +0800", ""), ("2026-12-22", "")] { #expect(News.day(s).map { "\($0.y)-\($0.m)-\($0.d)" } ?? "" == want, "\(s)") }
+        var f = many(1, "9.2.0"); #expect(!words(News.page([News.list(f)[0]], now: "", ink: .light)).contains { $0.contains("年") }); f.date = "Tue, 22 Dec 2026 23:30:00 +0800"; #expect(words(News.page([News.list(f)[0]], now: "", ink: .light)).contains { $0.replacing(" ", with: "") == "2026年12月22日" })
+    }
+    /// 有新版还没装：底下固定一排写大小和“更新”，点了收起弹窗、开始更新。下载断了、没过校验的也有；别的时候没有。窗口多矮、写了多少都看得见
+    @Test(arguments: [Language.zh, .en]) func 弹窗底下那一排(_ l: Language) throws {
+        try speak(l); defer { Tongue.use(.zh) }; let still = Motion.forcedOff; Motion.forcedOff = true; defer { Motion.forcedOff = still }; var f = many(60, "9.2.0"); f.older = (1...19).map { many(6, "9.1.\(20 - $0)") }
+        let states: [(name: String, has: Bool, set: (inout UpdateState) -> Void)] = [("有新版", true, { $0.found = f }), ("断了", true, { $0.found = f; $0.trouble = .init("下载中断", "", .install) }), ("平时", false, { _ in }), ("没查成", false, { $0.trouble = .init("检查失败", "", .check) }), ("在下", false, { $0.found = f; $0.phase = .loading }), ("在装", false, { $0.found = f; $0.phase = .installing }), ("装好了", false, { $0.swapped = f })]
+        for s in states { for high in [CGFloat(720), 480, 300] {
+            var u = UpdateState(), asked: [UpdateState.Ask] = []; s.set(&u); let update = UpdateLink(showing: u), p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), update), w = host(p); update.onAsk = { asked.append($0) }; p.setFrameSize(NSSize(width: WindowPane.width, height: high)); #expect(press(L("更新日志"), in: p))
+            let v = try #require(all(Kit.Reader.self, in: p).first), text = try #require(all(ThinScroll.self, in: v).first), go = all(PushButton.self, in: v).first; #expect((go != nil) == s.has && v.face.frame.height <= min(560, high - 32) && v.face.frame.minY >= 16 && cut(v).isEmpty, "\(s.name) \(high)")
+            guard let go else { #expect(text.frame.maxY == v.face.frame.height, "没有那一排的，正文到底"); p.leave(); continue }
+            let at = go.convert(go.bounds, to: v.face); #expect(at == CGRect(x: 520 - 24 - go.frame.width, y: v.face.frame.height - 48, width: go.frame.width, height: 28) && text.frame.maxY == at.minY - 15 && go.frame.width >= 80, "\(at) \(text.frame)")
+            #expect(words(v).contains(L("大小 %@，更新后自动重新打开", "2.1 MB")) && heard(v).contains(L("大小 %@，更新后自动重新打开", "2.1 MB")))
+            hit(v, 119); #expect(go.convert(go.bounds, to: v.face) == at && text.contentView.bounds.minY > 0, "滚到底也不动")
+            // 后台又去查的那几秒按不动，查完又能按
+            update.set { $0.phase = .checking }; #expect(!press(L("更新"), in: v) && asked.isEmpty); update.set { $0.phase = .idle }; #expect(press(L("更新"), in: v) && asked == [.install] && all(Kit.Reader.self, in: p).isEmpty, "点了收起，开始更新"); _ = w; p.leave()
+        } }
+    }
+    /// 弹窗里 Tab 在正文、更新、叉之间转，Shift 往回；停在正文上时上下键、空格、翻页照旧，停在按钮上时回车和空格算点它
+    @Test func 弹窗里键盘走一圈() throws {
+        let still = Motion.forcedOff; Motion.forcedOff = true; defer { Motion.forcedOff = still }; var u = UpdateState(), asked: [UpdateState.Ask] = []; u.found = many(60, "9.2.0"); let update = UpdateLink(showing: u), p = try page(.me, Fixture.idle.feed(), SettingsStore(inMemory: Settings()), AgentLink(showing: AgentState()), update), w = host(p); p.setFrameSize(NSSize(width: WindowPane.width, height: 720)); update.onAsk = { asked.append($0) }
+        func up() -> Kit.Reader? { all(Kit.Reader.self, in: p).first }; func open() throws -> Kit.Reader { #expect(press("更新日志", in: p)); return try #require(up()) }; var v = try open(); let y = { all(ThinScroll.self, in: v)[0].contentView.bounds.minY }
+        func ring() -> CGRect? { v.face.layer!.sublayers!.compactMap { $0 as? Shape }.first { $0.strokeColor == Ink.light.accent }?.path?.boundingBox }; let go = try #require(all(PushButton.self, in: v).first), cross = try #require(all(IconButton.self, in: v).first); func on(_ b: NSView) -> CGRect { b.convert(b.bounds, to: v.face).insetBy(dx: -3, dy: -3) }
+        #expect(ring() == nil, "一打开不描圈"); hit(v, 125); #expect(y() == 40); hit(v, 126); #expect(y() == 0); hit(v, 49); #expect(y() > 100); hit(v, 49, .shift); #expect(y() == 0); hit(v, 121); #expect(y() > 100); hit(v, 116); hit(v, 119); #expect(y() > 500); hit(v, 115); #expect(y() == 0)
+        hit(v, 48); #expect(ring() == on(go)); hit(v, 48); #expect(ring() == on(cross)); hit(v, 48); #expect(ring() == all(ThinScroll.self, in: v)[0].frame.insetBy(dx: 2, dy: 2)); hit(v, 48, .shift); #expect(ring() == on(cross)); hit(v, 48, .shift); #expect(ring() == on(go))
+        // 正查着，“更新”按不动，Tab 跳过它
+        update.set { $0.phase = .checking }; hit(v, 48); hit(v, 48); #expect(ring()!.minY == 54); hit(v, 48); #expect(ring() == on(cross)); update.set { $0.phase = .idle }; hit(v, 48); hit(v, 48); #expect(ring() == on(go)); hit(v, 36); #expect(up() == nil && asked == [.install]); v = try open(); hit(v, 48); hit(v, 48); hit(v, 49); #expect(up() == nil && asked.count == 1); _ = w; p.leave()
     }
     @Test func 查过的时间() {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
@@ -599,7 +672,7 @@ func ticks(_ p: NSView) -> NSView { all(Ticks.self, in: p).first ?? NSView() }
         #expect(GeneralPane.when(now.addingTimeInterval(-400 * 86400), now, c).contains("年"), "更早的写明哪年")
     }
     @Test func 更新说明只留字() {
-        func items(_ s: String, isChinese: Bool = true) -> [String] { UpdateCard.Words.items(s, isChinese: isChinese) }; #expect(items("<h2>0.2.0</h2><ul><li>打开 <b>更快</b></li>\n<li>A &amp; B</li></ul>") == ["打开 更快", "A & B"] && items("一句话") == ["一句话"] && items("- 甲\n\n- 乙") == ["甲", "乙"] && items("<p>甲</p><p>乙</p>") == ["甲", "乙"] && items("").isEmpty)
+        func items(_ s: String, isChinese: Bool = true) -> [String] { News.items(s, isChinese: isChinese) }; #expect(items("<h2>0.2.0</h2><ul><li>打开 <b>更快</b></li>\n<li>A &amp; B</li></ul>") == ["打开 更快", "A & B"] && items("一句话") == ["一句话"] && items("- 甲\n\n- 乙") == ["甲", "乙"] && items("<p>甲</p><p>乙</p>") == ["甲", "乙"] && items("").isEmpty)
         // 中英两份写在一起的，照界面的语言挑；只有一种语言的照原样
         let both = "<ul lang=\"zh-Hans\"><li>更快</li>\n<li>更省</li></ul><ul lang=\"en\"><li>Faster</li></ul>"; #expect(items(both, isChinese: true) == ["更快", "更省"] && items(both, isChinese: false) == ["Faster"])
         #expect(items("<ul lang=\"en\"><li>Faster</li></ul>", isChinese: true) == ["Faster"])

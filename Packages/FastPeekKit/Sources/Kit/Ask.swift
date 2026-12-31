@@ -8,14 +8,15 @@ public protocol AskHost: NSView {}
 public class Cover: Box {
     /// 正中间那张卡
     public let face: Box
+    private let plate: Plate
     /// 自己接键盘，还是由别人替它管（进程表）。面板平时不拿键盘，两样都不是
     private var takesKeys = false
     /// 收起以后键盘回到哪：原来接着的那个；它不在了，就是叫出弹窗的那个
     fileprivate weak var was: NSView?, by: NSView?
 
     fileprivate init(_ size: CGSize, _ name: String, ink: Ink) {
-        face = Box(CGRect(origin: .zero, size: size)); super.init(.zero); layer!.backgroundColor = ink.isDark ? Ink.hex(0x000000, 0.52) : Ink.hex(0x111827, 0.32); autoresizingMask = [.width, .height]; addSubview(face)
-        let plate = Plate(ink, ink.float, radius: 16, lift: .float, edge: ink.hair); plate.frame = face.bounds; face.add(plate)
+        face = Box(CGRect(origin: .zero, size: size)); plate = Plate(ink, ink.float, radius: 16, lift: .float, edge: ink.hair); super.init(.zero); layer!.backgroundColor = ink.isDark ? Ink.hex(0x000000, 0.52) : Ink.hex(0x111827, 0.32); autoresizingMask = [.width, .height]; addSubview(face)
+        plate.frame = face.bounds; face.add(plate)
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilitySubrole(.dialog); setAccessibilityModal(true); setAccessibilityLabel(name)
     }
 
@@ -51,7 +52,9 @@ public class Cover: Box {
         move(layer!, "opacity", 0, Motion.fast); move(l, "opacity", 0, Motion.move); move(l, "transform", t, Motion.move)
     }
     override public func setFrameSize(_ s: NSSize) { super.setFrameSize(s); lay() }
-    private func lay() { face.setFrameOrigin(NSPoint(x: ((bounds.width - face.frame.width) / 2).rounded(), y: ((bounds.height - face.frame.height) / 2).rounded())) }
+    /// 那张卡多大。底板跟着变
+    fileprivate func size(_ s: CGSize) { if face.frame.size != s { face.setFrameSize(s); plate.frame = face.bounds } }
+    fileprivate func lay() { face.setFrameOrigin(NSPoint(x: ((bounds.width - face.frame.width) / 2).rounded(), y: ((bounds.height - face.frame.height) / 2).rounded())) }
 
     // MARK: 鼠标
 
@@ -71,42 +74,63 @@ public class Cover: Box {
     override public var needsPanelToBecomeKey: Bool { false }
 }
 
-/// 只给看、没有要答的，比如更新日志、开源许可：宽 480，最高 520，长了在里面滚，标题和叉不动。
+/// 只给看、没有要答的，比如更新日志：宽 520，最高 560，长了在里面滚，标题和叉不动。窗口矮就跟着矮。
 ///
-/// 点暗的地方、点叉、按 Esc 都关，键盘回到叫出它的那个按钮。打开时键盘停在正文上：上下键、空格直接能翻；按 Tab 到叉，这时才描圈
+/// 底下能再固定一排：左边一句话，右边一个按钮。没有这一排的，最下面的字淡出去，不硬切。
+/// 点暗的地方、点叉、按 Esc 都关，键盘回到叫出它的那个按钮。打开时键盘停在正文上：上下键、空格直接能翻；按 Tab 到底下的按钮、到叉，这时才描圈
 public final class Reader: Cover {
+    /// 底下那一排。按钮点了做什么由给的那边写，收掉弹窗也由它做
+    public typealias Foot = (note: String, button: PushButton)
     /// 正文多宽
-    public static let room: CGFloat = 440
-    private static let top: CGFloat = 48
-    private let done: () -> Void, scroll: ThinScroll, cross: IconButton, ring: Shape
-    /// 键盘停在叉上，不然停在正文上；按过 Tab 没有，没按过就不描圈
-    private var isOnCross = false, isWalked = false
+    public static let room: CGFloat = 472
+    private static let wide: CGFloat = 520, most: CGFloat = 560, top: CGFloat = 52, low: CGFloat = 63
+    private let done: () -> Void, scroll: ThinScroll, tail: Box?, mist = Fade(), cross: IconButton, ring: Shape
+    /// 按 Tab 依次走到的，正文在它们前面；停在第几个上，0 是正文；按过 Tab 没有，没按过就不描圈
+    private let stops: [Press]
+    private var at = 0, isWalked = false
 
-    /// page 是正文，宽 440，高多少就多少。done 是要关了，收掉由它做
-    public init(_ title: String, _ page: Box, ink: Ink, done: @escaping () -> Void) {
-        let paper = Box(480, page.frame.height + 28), high = min(520, Self.top + paper.frame.height); paper.add(page, 20, 8)
-        self.done = done; scroll = ThinScroll(paper); cross = IconButton(.close, L("关闭"), ink: ink, press: done); ring = Shape(stroke: ink.accent, 2); super.init(CGSize(width: 480, height: high), title, ink: ink)
-        scroll.frame = CGRect(x: 0, y: Self.top, width: 480, height: high - Self.top); scroll.wantsLayer = true; scroll.layer?.cornerRadius = 16; scroll.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]; scroll.layer?.masksToBounds = true; face.addSubview(scroll)
-        // 滚上去的字在标题底下淡掉
-        let veil = Box(CGRect(x: 0, y: Self.top, width: 470, height: 12)), g = CAGradientLayer(); g.frame = veil.bounds; g.colors = [ink.float, ink.float.copy(alpha: 0) ?? ink.float]; g.startPoint = CGPoint(x: 0.5, y: 0); g.endPoint = CGPoint(x: 0.5, y: 1); veil.add(g); face.addSubview(veil)
-        face.add(TextLine(title, Fonts.text(Size.row, .semibold), ink.ink), 20, 33); face.add(cross, 438, 14)
+    /// page 是正文，宽 472，高多少就多少。done 是要关了，收掉由它做
+    public init(_ title: String, _ page: Box, foot: Foot? = nil, ink: Ink, done: @escaping () -> Void) {
+        let paper = Box(Self.wide, page.frame.height + 32); paper.add(page, 24, 8)
+        self.done = done; scroll = ThinScroll(paper); cross = IconButton(.close, L("关闭"), ink: ink, press: done); ring = Shape(stroke: ink.accent, 2); if let foot { stops = [foot.button, cross] } else { stops = [cross] }
+        tail = foot == nil ? nil : Box(Self.wide, Self.low); super.init(.zero, title, ink: ink); ring.zPosition = 2
+        scroll.wantsLayer = true; scroll.layer?.masksToBounds = true; if foot == nil { scroll.layer?.cornerRadius = 16; scroll.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] }
+        // 滚上去的字在标题底下淡掉；没有底下那一排的，最下面也淡出去，左下角跟着弹窗圆
+        let veil = Fade(), clear = ink.float.copy(alpha: 0) ?? ink.float; face.addSubview(scroll); for f in tail == nil ? [veil, mist] : [veil] { f.zPosition = 1; face.add(f) }
+        veil.frame = CGRect(x: 0, y: Self.top, width: 510, height: 12); veil.colors = [ink.float, clear]; mist.frame.size = CGSize(width: 506, height: 28); mist.colors = [clear, ink.float]; mist.cornerRadius = 16; mist.maskedCorners = .layerMinXMaxYCorner
+        face.add(TextLine(title, Fonts.text(Size.row, .semibold), ink.ink), 24, 35); face.add(cross, Self.wide - 44, 16)
+        if let foot, let tail {
+            face.addSubview(tail); let line = Layer(), b = foot.button; line.frame = CGRect(x: 0, y: 0, width: Self.wide, height: 1); line.backgroundColor = ink.hair; tail.add(line); tail.add(b, Self.wide - 24 - b.frame.width, 15)
+            let room = b.frame.minX - 40; tail.add(TextLine(foot.note, Fonts.text(Size.note), ink.ink2, limit: room), 24, 33); tail.add(Voice(CGRect(x: 0, y: 0, width: room, height: 28)), 24, 15).read(foot.note)
+        }
+        lay()
+    }
+    override fileprivate func lay() {
+        let foot = tail == nil ? 0 : Self.low, all = Self.top + (scroll.documentView?.frame.height ?? 0) + foot, high = min(Self.most, all, bounds.height > 0 ? bounds.height - 32 : .infinity)
+        size(CGSize(width: Self.wide, height: high)); scroll.frame = CGRect(x: 0, y: Self.top, width: Self.wide, height: max(0, high - Self.top - foot)); tail?.setFrameOrigin(NSPoint(x: 0, y: high - foot)); mist.frame.origin.y = high - 28; draw(ring.superlayer != nil); super.lay()
     }
     override public func open(by v: NSView, keys: Keys = .own) { super.open(by: v, keys: keys); if v.acceptsFirstResponder { was = v } }
     override public func mouseDown(with event: NSEvent) { if !face.frame.contains(convert(event.locationInWindow, from: nil)) { done() } }
 
+    /// 按了 Tab：往下一个走，按着 Shift 往回。这会儿按不动的跳过去
+    private func step(_ back: Bool) {
+        let n = stops.count + 1; repeat { at = (at + (back ? n - 1 : 1)) % n } while at > 0 && (stops[at - 1] as? PushButton)?.isShut == true
+        isWalked = true; draw(true); NSAccessibility.post(element: at > 0 ? stops[at - 1] : self, notification: .focusedUIElementChanged)
+    }
     private func draw(_ on: Bool) {
         guard on else { return ring.removeFromSuperlayer() }
-        ring.path = isOnCross ? CGPath(roundedRect: cross.frame.insetBy(dx: -3, dy: -3), cornerWidth: 11, cornerHeight: 11, transform: nil) : CGPath(roundedRect: scroll.frame.insetBy(dx: 2, dy: 2), cornerWidth: 14, cornerHeight: 14, transform: nil); if ring.superlayer == nil { face.add(ring) }
+        let box = at > 0 ? stops[at - 1].convert(stops[at - 1].bounds, to: face).insetBy(dx: -3, dy: -3) : scroll.frame.insetBy(dx: 2, dy: 2), r: CGFloat = at > 0 ? 11 : 14
+        ring.path = CGPath(roundedRect: box, cornerWidth: r, cornerHeight: r, transform: nil); if ring.superlayer == nil { face.add(ring) }
     }
     override public func becomeFirstResponder() -> Bool { draw(isWalked); return super.becomeFirstResponder() }
     override public func resignFirstResponder() -> Bool { draw(false); return super.resignFirstResponder() }
     override public func keyDown(with event: NSEvent) {
         // 按住不放时直接翻，不滑
-        let y = scroll.contentView.bounds.minY, page = scroll.contentView.bounds.height - 40, glide = event.isARepeat ? 0 : Motion.fast
+        let y = scroll.contentView.bounds.minY, page = scroll.contentView.bounds.height - 40, glide = event.isARepeat ? 0 : Motion.fast, isBack = event.modifierFlags.contains(.shift)
         switch event.keyCode {
         case 53: done()
-        case 48: isOnCross.toggle(); isWalked = true; draw(true); NSAccessibility.post(element: isOnCross ? cross : self, notification: .focusedUIElementChanged)
-        case 36, 76, 49: if isOnCross { if !event.isARepeat { done() } } else if event.keyCode == 49 { scroll.go(to: y + (event.modifierFlags.contains(.shift) ? -page : page), event.isARepeat ? 0 : Motion.move) }
+        case 48: step(isBack)
+        case 36, 76, 49: if at > 0 { if !event.isARepeat { _ = stops[at - 1].accessibilityPerformPress() } } else if event.keyCode == 49 { scroll.go(to: y + (isBack ? -page : page), event.isARepeat ? 0 : Motion.move) }
         case 125: scroll.go(to: y + 40, glide)
         case 126: scroll.go(to: y - 40, glide)
         case 121: scroll.go(to: y + page, glide)

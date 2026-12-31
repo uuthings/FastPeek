@@ -27,7 +27,7 @@ codesign -f -s - -o runtime $v/Autoupdate $v/Updater.app $out 2>/dev/null
 cp $work/all/LICENSE Vendor/Sparkle-LICENSE.txt
 # 给安装包和清单签名用的工具
 mkdir Vendor/bin && cp $work/all/bin/{sign_update,generate_keys} Vendor/bin
-# “关于”页里的“开源许可”打开的就是这一份，换了版本跟着换。先写自己的，再写用到的别人的；空两行是换一家，头一行写是谁
+# 随软件附带的许可全文，换了版本跟着换。先写自己的，再写用到的别人的；空两行是换一家，头一行写是谁
 { print "FastPeek — https://github.com/uuthings/FastPeek\n\nCopyright 2026 uuthings\n
 Licensed under the Apache License, Version 2.0 (the \"License\");
 you may not use this software except in compliance with the License.

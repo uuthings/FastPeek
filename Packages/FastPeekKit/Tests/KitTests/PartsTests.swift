@@ -34,7 +34,27 @@ import Testing
         #expect(Entry("写", width: 200, ink: ink).frame.height == 28 && Tag("实验", ink: ink).frame.height == 20 && Notice("有新版", width: 640, ink: ink).frame.height == 40)
         // 放在一句话里的下拉照给的宽，没给的最窄 104
         #expect(Choice("选", least: 66, ink: ink, list: { [Pick("甲")] }, pick: { _ in }).frame.width == 66)
-        #expect(Size.note == 12 && [Size.note, Size.row, Size.head, Size.big, Size.dial].allSatisfy { $0.truncatingRemainder(dividingBy: 2) == 0 })
+        #expect(Tag("新版", .blue, mini: true, ink: ink).frame.height == 18 && Tag("新版", .blue, mini: true, ink: ink).layer?.cornerRadius == 6 && Tag("新版", mini: true, ink: ink).frame.width == ceil(TextLine("新版", Fonts.text(Size.mini, .medium), ink.ink).width) + 12)
+        #expect(Size.note == 12 && [Size.mini, Size.note, Size.row, Size.head, Size.big, Size.dial].allSatisfy { $0.truncatingRemainder(dividingBy: 2) == 0 })
+    }
+    /// 更新日志里的小标：字压在它的淡底上，淡底又压在弹窗的底上，深浅都要到 4.5。底下那句灰字、页底的灰字一起量
+    @Test func 小标上的字至少四点五比一() {
+        func light(_ c: [CGFloat]) -> CGFloat { zip([0.2126, 0.7152, 0.0722], c).reduce(0) { $0 + $1.0 * ($1.1 <= 0.04045 ? $1.1 / 12.92 : pow(($1.1 + 0.055) / 1.055, 2.4)) } }
+        func over(_ c: CGColor, _ back: [CGFloat]) -> [CGFloat] { let k = c.components!; return (0..<3).map { back[$0] + (k[$0] - back[$0]) * k[3] } }
+        func ratio(_ c: CGColor, _ back: [CGFloat]) -> CGFloat { let a = light(over(c, back)), b = light(back); return (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        for ink in [Ink.light, .dark] {
+            let card = Array(ink.float.components!.prefix(3)); for (tint, text) in [(Tag.Tint.plain, "当前版本"), (.blue, "新版")] {
+                let t = Tag(text, tint, mini: true, ink: ink), line = t.layer!.sublayers!.compactMap { $0 as? TextLine }[0], runs = Swift.Mirror(reflecting: line).children.first { $0.label == "runs" }!.value as! [TextLine.Run]
+                let k = ratio(runs[0].color, over(t.layer!.backgroundColor!, card)); #expect(k >= 4.5, "\(text) \(ink.isDark ? "深" : "浅") \(k)")
+            }
+            #expect(ratio(ink.ink2, card) >= 4.5 && ratio(ink.ink2, Array(ink.page.components!.prefix(3))) >= 4.5)
+        }
+    }
+    /// 灰的平时灰、停上去变深加下划线；四周留的也算它，去浏览器的念成链接
+    @Test func 能点的几个字() {
+        var n = 0; let plain = TextButton("看看", ink: ink), b = TextButton("看看", gray: true, pad: CGSize(width: 8, height: 4), link: true, ink: ink) { n += 1 }; func color() -> CGColor { (Swift.Mirror(reflecting: b.layer!.sublayers!.compactMap { $0 as? TextLine }[0]).children.first { $0.label == "runs" }!.value as! [TextLine.Run])[0].color }
+        #expect(plain.frame.height == 16 && b.frame.size == CGSize(width: plain.frame.width + 16, height: 24) && b.accessibilityRole() == .link && plain.accessibilityRole() == .button && b.accessibilityPerformPress() && n == 1)
+        #expect(color() == ink.ink2); b.over(true); #expect(color() == ink.ink); b.over(false); #expect(color() == ink.ink2)
     }
     @Test func 分段每段一样宽() {
         let s = Segments("看", ["一", "长一点的", "二"], ink: ink) { _ in }, w = s.subviews.map(\.frame.width); #expect(Set(w).count == 1 && s.frame.width == w[0] * 3 + 4)

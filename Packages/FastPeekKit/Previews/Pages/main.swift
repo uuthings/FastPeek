@@ -17,7 +17,7 @@ import PreviewHost
 // --home 主时区定在哪，写时区（Asia/Shanghai）或城市名（北京），auto 是跟着系统。写了它，示例的时刻就是北京那一刻的；要装成电脑在别处，起的时候前面加 TZ=America/Los_Angeles；
 // --height 多高，默认照内容；--city 1 世界时钟加三个城市，--find 在加城市的框里打几个字，"" 是只点开；
 // --rec year|y3|new|none 通用页里记着的数据：记了将近一年、三年（一直保留才看得到）、今天才开始、一条都没有；
-// --stress running|done|early 压力测试压到一半、压完了、中途停了，--runs 0 以前压过几次，--crowd 1 压着时别的软件也在忙，--vs 2 拿第几条来比，--at 200 是鼠标停在曲线上从左数 200 点的地方；--update checking|found|loading|unpacking|installing|trouble|swapped 更新到哪一步；--check 1 自检查完了，all 是再点开“看全部”，busy 是正在查
+// --stress running|done|early 压力测试压到一半、压完了、中途停了，--runs 0 以前压过几次，--crowd 1 压着时别的软件也在忙，--vs 2 拿第几条来比，--at 200 是鼠标停在曲线上从左数 200 点的地方；--update checking|found|loading|unpacking|installing|net|cut|bad|swapped 更新到哪一步，net 是没查成，cut 是下载断了，bad 是没通过校验。再写 --press 更新日志 就打开更新日志；--check 1 自检查完了，all 是再点开“看全部”，busy 是正在查
 
 /// 先找名字一模一样的，没有再找这么开头的
 func press(_ name: Substring, in v: NSView) -> Bool { press(in: v) { $0 == name } || press(in: v) { $0.hasPrefix(name) } }
@@ -53,20 +53,25 @@ PreviewHost.Preview.run { p in
     if let t = p["set"] { guard let v = SettingsStore.decode(t) else { print("--set 不是一份设置"); exit(2) }; s = v }
     if let z = p["home"], z != "auto" { guard let c = TimeZone(identifier: z).map({ _ in City(z) }) ?? WorldClock.find(z).first else { print("--home 不是一个时区，也不是一座城市"); exit(2) }; s.homeCity = c }
     HomeZone.use(s)
-    Licenses.text = { (try? String(contentsOfFile: #filePath.components(separatedBy: "/Packages/")[0] + "/App/Window/Licenses.txt", encoding: .utf8)) ?? "" }
     if p["battery"] == "0" { p.feed.machine.hasBattery = false; var n = p.feed.now; n.battery = nil; p.feed.push(n) }
     if p["fans"] == "0" { var n = p.feed.now; n.fans = []; p.feed.push(n) }
     let store = SettingsStore(inMemory: s), agent = AgentLink(showing: AgentState()); agent.set { $0.login = true; $0.iconCut = p["cut"] != nil }
     var u = UpdateState(); u.clock.good = Date().addingTimeInterval(-3600); SelfPane.version = "0.1.0"
     if let k = p["update"] {
-        let new = UpdateState.Found(version: "0.2.0", build: "2", notes: "<ul><li>面板打开快了一半</li><li>修好了外接屏上岛的位置</li></ul>", bytes: 1_600_000); u.found = new
+        // 隔了一版没更新的：清单里两版，都比正在用的新。写法照发布流程，中英两份在一起
+        func notes(_ zh: [String], _ en: [String]) -> String { "<ul lang=\"zh-Hans\">" + zh.map { "<li>\($0)</li>" }.joined() + "</ul><ul lang=\"en\">" + en.map { "<li>\($0)</li>" }.joined() + "</ul>" }
+        var new = UpdateState.Found(version: "0.2.0", build: "4", notes: notes(["新增：历史页可自定义时间范围，保留的记录均可查看", "新增：菜单栏图标下方可显示提醒", "新增：历史卡片可显示最高、平均或最低值", "优化：灵动岛两侧宽度一致", "优化：点击柱形图中的一根柱，可进入那个月、那一周或那一天，再逐层返回；30 天以内精确到分钟"],
+            ["New: Pick a custom range on the History page and browse everything that is kept", "New: Alerts can appear under the menu bar icon", "New: History cards can show the highest, average, or lowest value", "Improved: Both sides of the island are the same width", "Improved: Click a bar to open that month, week, or day, then step back out. Down to the minute within 30 days"]), bytes: 2_100_000, date: "Fri, 22 Jan 2027 20:00:00 +0800")
+        new.older = [.init(version: "0.1.1", build: "3", notes: notes(["优化：进程页打开后立即显示内容", "修复：历史页为没有记录的时段留出空白的问题"], ["Improved: The Processes page shows its list right away", "Fixed: The History page left gaps where nothing was recorded"]), bytes: 0, date: "Wed, 20 Jan 2027 20:00:00 +0800")]; u.found = new
         switch k {
         case "loading": u.phase = .loading; u.done = 0.42
         case "unpacking": u.phase = .unpacking
         case "installing": u.phase = .installing
         case "checking": u.found = nil; u.phase = .checking
-        case "trouble": u.found = nil; u.trouble = .init(L("检查失败"), L("网络未连接，无法获取版本信息"), .check)
-        case "swapped": u.found = nil; u.swapped = new
+        case "net": u.found = nil; u.trouble = .init(L("检查失败"), L("网络未连接，无法获取版本信息"), .check)
+        case "cut": u.trouble = .init(L("下载中断"), L("网络已断开，%@ 尚未安装", new.version), .install)
+        case "bad": u.trouble = .init(L("%@ 未通过校验", new.version), L("下载的文件与发布版本不一致，已删除"), .install)
+        case "swapped": u.found = nil; u.swapped = new.installed; SelfPane.version = new.version
         default: break
         }
     }

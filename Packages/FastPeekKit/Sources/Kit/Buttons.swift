@@ -63,9 +63,12 @@ public final class IconButton: Press {
 
 /// 说明里能点的几个字，停上去加下划线
 public final class TextButton: Press {
-    public init(_ text: String, size: CGFloat = Size.note, label: String? = nil, ink: Ink, press: (() -> Void)? = nil) {
-        let t = TextLine(text, Fonts.text(size), ink.accentText), line = Layer(); super.init(CGRect(x: 0, y: 0, width: ceil(t.width), height: 16), label: label ?? text, press: press)
-        add(t, 0, 12); line.frame = CGRect(x: 0, y: 14, width: t.width, height: 1); line.backgroundColor = ink.accentText; line.isHidden = true; add(line); onHover = { line.isHidden = !$0 }
+    /// gray 是平时灰的，停上去变深。pad 是字的四周多留多少，也点得到。link 是去浏览器的，读屏软件念成链接
+    public init(_ text: String, size: CGFloat = Size.note, gray: Bool = false, pad: CGSize = .zero, link: Bool = false, label: String? = nil, ink: Ink, press: (() -> Void)? = nil) {
+        let font = Fonts.text(size), rest = gray ? ink.ink2 : ink.accentText, over = gray ? ink.ink : ink.accentText, t = TextLine(text, font, rest), line = Layer()
+        super.init(CGRect(x: 0, y: 0, width: ceil(t.width) + pad.width * 2, height: 16 + pad.height * 2), label: label ?? text, press: press); if link { setAccessibilityRole(.link) }
+        add(t, pad.width, 12 + pad.height); line.frame = CGRect(x: pad.width, y: 14 + pad.height, width: t.width, height: 1); line.backgroundColor = over; line.isHidden = true; add(line)
+        onHover = { line.isHidden = !$0; if gray { t.set(text, font, $0 ? over : rest) } }
     }
 }
 

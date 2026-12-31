@@ -19,7 +19,7 @@ FastPeek 没有账号，没有统计，不上传读数、历史和进程列表�
 - 延迟测试发送 ping，不含任何内容。自定义地址为域名时，系统会先查询 DNS。
 - 公网 IP 查询带有系统的首选语言，不带软件名称，不保存 Cookie 和缓存，结果只保留在内存中。
 - 与任何网络请求一样，对方服务器能看到当前的公网 IP。服务器的处理方式以对方的隐私政策为准。
-- “关于”页中的官方网站、GitHub、反馈问题和隐私说明，点击后由浏览器打开。
+- “关于”页中的官方网站、GitHub、反馈问题、隐私说明和许可证，点击后由浏览器打开。
 
 ## 权限
 
@@ -74,7 +74,7 @@ The first time you open FastPeek, it stays offline until you click Done in the w
 - The latency test sends pings with no content. If a custom address is a domain name, the system looks it up in DNS first.
 - Public IP lookups include your preferred system language but not the app’s name. Cookies and caches are not kept, and the result stays in memory.
 - As with any network request, the server can see your public IP address. Its handling of that is covered by its own privacy policy.
-- Website, GitHub, Report a problem, and Privacy on the About page open in your browser when you click them.
+- Website, GitHub, Report a Problem, Privacy, and the license on the About page open in your browser when you click them.
 
 ### Permissions
 

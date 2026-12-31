@@ -82,11 +82,14 @@ public extension String {
 /// 徽标：说一个词，不能点
 public final class Tag: Box {
     public enum Tint { case plain, blue, warn, hot }
-    private let ink: Ink, line = TextLine()
-    public init(_ text: String, _ tint: Tint = .plain, ink: Ink) { self.ink = ink; super.init(CGRect(x: 0, y: 0, width: 0, height: 20)); layer!.cornerRadius = 10; add(line, 8, 14); set(text, tint) }
+    private let ink: Ink, line = TextLine(), isMini: Bool
+    /// mini 跟在弹窗里 13 的字后面，高 18、字 10。只给更新日志用，只有灰的和蓝的
+    public init(_ text: String, _ tint: Tint = .plain, mini: Bool = false, ink: Ink) {
+        self.ink = ink; isMini = mini; super.init(CGRect(x: 0, y: 0, width: 0, height: mini ? 18 : 20)); layer!.cornerRadius = mini ? 6 : 10; add(line, mini ? 6 : 8, mini ? 12.5 : 14); set(text, tint)
+    }
     public func set(_ text: String, _ tint: Tint = .plain) {
-        let (back, color): (CGColor, CGColor) = switch tint { case .plain: (ink.veil, ink.ink2); case .blue: (ink.accentWash, ink.accentText); case .warn: (ink.warnWash, ink.warn); case .hot: (ink.hotWash, ink.hot) }
-        line.set(text, Fonts.text(Size.note, .medium), color); layer!.backgroundColor = back; setFrameSize(NSSize(width: ceil(line.width) + 16, height: 20))
+        let (back, color): (CGColor, CGColor) = switch tint { case .plain: (ink.veil, isMini ? ink.tagText : ink.ink2); case .blue: (ink.accentWash, isMini ? ink.tagBlue : ink.accentText); case .warn: (ink.warnWash, ink.warn); case .hot: (ink.hotWash, ink.hot) }
+        line.set(text, Fonts.text(isMini ? Size.mini : Size.note, .medium), color); layer!.backgroundColor = back; setFrameSize(NSSize(width: ceil(line.width) + (isMini ? 12 : 16), height: bounds.height))
     }
 }
 

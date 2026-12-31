@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把更新真跑一遍：旧版查到新版、点了才下载、换上、重启；以后再说、下到一半停下、断网、签名不对也各来一次。
+"""把更新真跑一遍：旧版查到新版、点了才下载、换上、重启；以后再说、下到一半停下、断网、签名不对、隔了几版也各来一次。
 
 用法：先 Scripts/build.sh Debug，再 python3 Scripts/update/test.py [Debug|Release|某个 FastPeek.app] [只跑哪几种，写函数名]
 每种情况一份独立的软件、标识名、钥匙和服务器，几份一起跑，约一分钟。
@@ -17,8 +17,8 @@ work = tempfile.mkdtemp(prefix="fastpeek-update-"); helper = f"{work}/helper"
 def run(*a): return sp.run(a, check=True, capture_output=True, text=True).stdout.strip()
 
 class Peek:
-    """一台“电脑”：装着旧版 0.1.0，服务器上放着 0.1.1"""
-    def __init__(self, name, mode, title, dmg=False, slow=0, drip=0, cut=False, spoil=False, wrong_key=False, down=False):
+    """一台“电脑”：装着旧版 0.1.0，服务器上放着新版，平时是 0.1.1。others 是清单里另外几版：版本、构建号、写了什么、日期"""
+    def __init__(self, name, mode, title, dmg=False, slow=0, drip=0, cut=False, spoil=False, wrong_key=False, down=False, new=("0.1.1", "2", "第一条变化", ""), others=()):
         self.id = f"com.uuthings.fastpeek.updatetest.{name}"; self.dir = f"{work}/{name}"; self.www = f"{self.dir}/www"; self.app = f"{self.dir}/old/FastPeek.app"
         self.out, self.fails, self.seen, self.said, self.slow = [f"\n{title}："], 0, [], [], slow
         os.makedirs(self.www); peek = self
@@ -42,13 +42,14 @@ class Peek:
         self.web = ThreadingHTTPServer(("127.0.0.1", 0), Web); self.port = self.web.server_port
         private, public = run(helper, "key").split(); key = f"{self.dir}/key"
         with open(key, "w") as f: f.write(private)
-        self.make(self.app, "0.1.0", "1", public); new = f"{self.dir}/new/FastPeek.app"; self.make(new, "0.1.1", "2", public)
-        package = f"{self.www}/FastPeek-0.1.1.{'dmg' if dmg else 'zip'}"
-        if dmg: run(f"{ROOT}/Scripts/dmg.sh", new, package)
-        else: run("ditto", "-c", "-k", "--keepParent", new, package)
+        self.make(self.app, "0.1.0", "1", public); fresh = f"{self.dir}/new/FastPeek.app"; self.make(fresh, new[0], new[1], public)
+        package = f"{self.www}/FastPeek-{new[0]}.{'dmg' if dmg else 'zip'}"
+        if dmg: run(f"{ROOT}/Scripts/dmg.sh", fresh, package)
+        else: run("ditto", "-c", "-k", "--keepParent", fresh, package)
         signature = run(SIGN, package, "--ed-key-file", key)
+        def item(version, build, notes, date): return f'<item><title>{version}</title>{f"<pubDate>{date}</pubDate>" if date else ""}<sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>{version}</sparkle:shortVersionString><description sparkle:format="plain-text">{notes}</description><enclosure url="http://127.0.0.1:{self.port}/{os.path.basename(package)}" type="application/octet-stream" {signature}/></item>'
         with open(f"{self.www}/appcast.xml", "w") as f:
-            f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>FastPeek</title><item><title>0.1.1</title><sparkle:version>2</sparkle:version><sparkle:shortVersionString>0.1.1</sparkle:shortVersionString><description sparkle:format="plain-text">第一条变化</description><enclosure url="http://127.0.0.1:{self.port}/{os.path.basename(package)}" type="application/octet-stream" {signature}/></item></channel></rss>\n')
+            f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>FastPeek</title>{"".join(item(*i) for i in (*others, new))}</channel></rss>\n')
         if spoil:
             # 签好名以后再改掉中间一个字节
             with open(package, "r+b") as f: f.seek(os.path.getsize(package) // 2); b = f.read(1)[0] ^ 255; f.seek(-1, 1); f.write(bytes([b]))
@@ -123,6 +124,13 @@ def cut():
 def spoiled():
     p = Peek("spoiled", "auto", "包被改过一个字节", spoil=True); p.found(); p.ask("install"); p.check(p.wait(lambda: p.trouble()), "没有装，说了：" + "，".join(str(p.trouble().get(k)) for k in ("title", "note")), p.now)
     time.sleep(2); p.check(p.version() == "0.1.0" and len(p.pids()) == 1, "还是旧版，没有重启", (p.version(), p.pids())); return p
+def gap():
+    """清单里先后故意乱着：更旧的、正在用的都不收，中间那版收下"""
+    day = "Tue, 22 Dec 2026 23:30:00 +0800"; p = Peek("gap", "auto", "隔了一版没更新", new=("0.1.2", "3", "新增：丙", day), others=(("0.0.9", "0", "甲", ""), ("0.1.1", "2", "修复：乙", "Mon, 21 Dec 2026 08:00:00 +0800"), ("0.1.0", "1", "自己", "")))
+    p.check(p.found() and p.now["found"]["version"] == "0.1.2" and p.now["found"]["notes"] == "新增：丙" and p.now["found"].get("date") == day, "查到最新的那版，日期照原样", p.now); older = (p.now.get("found") or {}).get("older") or []
+    p.check([(o["version"], o["notes"], o["date"]) for o in older] == [("0.1.1", "修复：乙", "Mon, 21 Dec 2026 08:00:00 +0800")], "中间那版也收下，正在用的和更旧的不收", older)
+    time.sleep(1); p.check(p.seen == ["/appcast.xml"], "没有多拿东西", p.seen); p.quit(); p.said.clear(); p.web.shutdown(); p.web.server_close(); p.open(); p.hello()
+    p.check(p.wait(lambda: [o["version"] for o in (p.now.get("found") or {}).get("older") or []] == ["0.1.1"]), "重开以后还在", p.now); return p
 def once():
     p = Peek("once", "auto", "后台正查着，又点了两次", slow=2); p.phase("checking"); p.ask("check"); p.ask("check")
     p.check(p.found(), "查到了"); p.check(p.seen == ["/appcast.xml"], "只发了一次请求", p.seen); return p
@@ -130,12 +138,12 @@ def off():
     p = Peek("off", "off", "选了不更新"); p.hello(); time.sleep(12); p.check(p.seen == [], "一次网都没连", p.seen); p.ask("check"); p.check(p.found(), "自己点还是能查"); return p
 def wrong():
     p = Peek("wrong", "off", "清单换了一把钥匙签", wrong_key=True); p.hello(); p.ask("check")
-    p.check(p.wait(lambda: p.trouble()) and not p.now.get("found"), "不认，说了：" + str(p.trouble().get("title")), p.now); return p
+    p.check(p.wait(lambda: p.trouble()) and not p.now.get("found"), "不认，说了：" + str(p.trouble().get("title")), p.now); p.check(not any(s.get("found") for s in p.said), "清单里的话一句也没收", p.said); return p
 def down():
     p = Peek("down", "auto", "服务器不通", down=True); p.check(p.wait(lambda: p.now.get("clock", {}).get("fails") == 1), "后台没查成，记下来", p.now); p.check(not p.trouble(), "不出声", p.now)
     p.ask("check"); p.check(p.wait(lambda: p.trouble()), "自己点的说了：" + str(p.trouble().get("title")), p.now); return p
 
-fails = 0; ALL = (whole, later, stop, cut, spoiled, once, off, wrong, down)
+fails = 0; ALL = (whole, later, stop, cut, spoiled, gap, once, off, wrong, down)
 try:
     run("swiftc", "-O", "-o", helper, f"{ROOT}/Scripts/update/helper.swift")
     with ThreadPoolExecutor(5) as pool:

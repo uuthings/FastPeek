@@ -14,6 +14,8 @@ final class Updater: NSObject {
     /// 这次是用户自己点的。没成要说为什么；后台没成就不出声
     private var byHand = false
     private var item: SUAppcastItem?
+    /// 这次读到的清单里的每一版，查完就放掉
+    private var feed: [SUAppcastItem] = []
     /// 正在下的能停
     private var stop: (() -> Void)?
     /// 不想装了，但正在解开，停不下来，等解完马上撤掉
@@ -28,7 +30,7 @@ final class Updater: NSObject {
 
     func start() {
         // 已经换上了，标记就不用再挂着；正是我们换的那一版，在面板和关于页说一声
-        if let f = link.state.found, SUStandardVersionComparator.default.compareVersion(f.build, toVersion: Self.build) != .orderedDescending { link.set { $0.found = nil; $0.skipped = nil; $0.swapped = f.build == Self.build ? f : nil } }
+        if let f = link.state.found, SUStandardVersionComparator.default.compareVersion(f.build, toVersion: Self.build) != .orderedDescending { link.set { $0.found = nil; $0.skipped = nil; $0.swapped = f.build == Self.build ? f.installed : nil } }
         // 后来又自己装了别的版本，上次那句就不对了
         if let s = link.state.swapped, s.build != Self.build { link.set { $0.swapped = nil } }
         link.onAsk = { [weak self] in self?.hear($0) }
@@ -65,7 +67,7 @@ final class Updater: NSObject {
         if link.state.phase == .checking { byHand = byHand || hand; return }
         guard link.state.phase == .idle else { return }
         guard Self.works else { link.set { $0.trouble = .init(L("本地编译版本"), L("仅正式发布的版本可检查更新"), .check) }; return }
-        byHand = hand; item = nil; link.set { $0.phase = .checking; $0.trouble = nil }
+        byHand = hand; item = nil; feed = []; link.set { $0.phase = .checking; $0.trouble = nil }
         do { try ready().checkForUpdateInformation() } catch { checked(error) }
     }
     private func ready() throws -> SPUUpdater {
@@ -78,15 +80,17 @@ final class Updater: NSObject {
     private func checked(_ error: Error?) {
         let none = (error as NSError?).map { $0.domain == SUSparkleErrorDomain && $0.code == Int(SUError.noUpdateError.rawValue) } ?? false
         // 签名没对上的清单不能算查成了
-        let signed = item.map { $0.signingValidationStatus != .failed } ?? true
+        let signed = item.map { $0.signingValidationStatus != .failed } ?? true, all = feed; feed = []
         if (error == nil || none) && signed {
-            let found = item.map { UpdateState.Found(version: $0.displayVersionString, build: $0.versionString, notes: $0.itemDescription ?? "", bytes: Double($0.contentLength)) }
+            let found = item.map { Self.found($0).with(all.map(Self.found), since: Self.build) { SUStandardVersionComparator.default.compareVersion($0, toVersion: $1) == .orderedDescending } }
             link.set { $0.phase = .idle; $0.clock.succeeded(Date()); $0.found = found; if found != nil { $0.swapped = nil } }
         } else {
             let e = error as NSError?, network = e.map(Self.isNetwork) ?? false, why = byHand ? Self.unchecked(e) : nil
             link.set { $0.phase = .idle; $0.clock.failed(Date(), network: network); $0.trouble = why }
         }
     }
+
+    private static func found(_ i: SUAppcastItem) -> UpdateState.Found { .init(version: i.displayVersionString, build: i.versionString, notes: i.itemDescription ?? "", bytes: Double(i.contentLength), date: i.dateString ?? "") }
 
     // MARK: 下载、装
 
@@ -144,6 +148,8 @@ final class Updater: NSObject {
 }
 
 extension Updater: SPUUpdaterDelegate {
+    /// 读完清单、还没挑出新版。只有查的时候留着：下载时也会再读一遍，那时用不上。签名没对上的不要
+    func updater(_ updater: SPUUpdater, didFinishLoading appcast: SUAppcast) { if link.state.phase == .checking, appcast.signingValidationStatus != .failed { feed = appcast.items } }
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { self.item = item }
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: (any Error)?) { if check == .updateInformation { checked(error) } }
 }

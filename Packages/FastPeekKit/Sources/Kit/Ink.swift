@@ -104,6 +104,9 @@ public extension Ink {
     var accentWash: CGColor { isDark ? Ink.hex(0x3D84EC, 0.2) : Ink.hex(0x2368D2, 0.1) }
     var warnWash: CGColor { isDark ? Ink.hex(0xFFA23E, 0.16) : Ink.hex(0xDD7A10, 0.12) }
     var hotWash: CGColor { isDark ? Ink.hex(0xFF5C45, 0.16) : Ink.hex(0xEF4630, 0.1) }
+    /// 弹窗里小标上的字，灰的和蓝的。深色时弹窗的底亮一档，字也跟着亮一档，不然看不清
+    var tagText: CGColor { pick(0x5F676F, 0xB4BBC2) }
+    var tagBlue: CGColor { pick(0x1E5DBF, 0x8AB5F7) }
     /// 每个核那两块浅底里：槽深一点、橙深一档，才一样清楚
     var kindTrack: CGColor { pick(0xDDE1E6, 0x454B52) }
     var kindWarn: CGColor { pick(0xCF7210, 0xFFA23E) }
@@ -152,8 +155,8 @@ public enum Fonts {
     private static func keep(_ k: String, _ make: () -> NSFont) -> NSFont { if let f = cache[k] { return f }; let f = make(); cache[k] = f; return f }
 }
 
-/// 字号就这五档：说明和单位、正文、行里的数、页名、大数。只取双数，唯一的例外是正文的 13。另有 60 只给面板上的温度表盘
-public enum Size { public static let note: CGFloat = 12, body: CGFloat = 13, row: CGFloat = 14, head: CGFloat = 20, big: CGFloat = 44, dial: CGFloat = 60 }
+/// 字号就这五档：说明和单位、正文、行里的数、页名、大数。只取双数，唯一的例外是正文的 13。另有两个各只用在一处：60 是面板上的温度表盘，10 是更新日志里跟在版本号后面的小标
+public enum Size { public static let mini: CGFloat = 10, note: CGFloat = 12, body: CGFloat = 13, row: CGFloat = 14, head: CGFloat = 20, big: CGFloat = 44, dial: CGFloat = 60 }
 
 /// 动不动。系统开了“减弱动态效果”、存图、窗口看不见时都不动
 public enum Motion {

@@ -1,6 +1,6 @@
 // 由 design/glyphs.json 生成，别手改：node design/tools/export-glyphs.mjs
 extension Glyph {
-    public enum Name: String, CaseIterable { case back, next, down, up, widen, slim, close, quit, kill, list, history, gear, search, plug, bolt, info, warn, gauge, laptop, folder, chevron, check, deck, bar, grid, refresh, command, bell, globe, more, copy, plus, grip, layers, drive, eject, thermo, fan, chip, pause, fresh, done, about, trash, star, help }
+    public enum Name: String, CaseIterable { case back, next, down, up, widen, slim, close, quit, kill, list, history, gear, search, plug, bolt, info, warn, gauge, laptop, folder, chevron, check, deck, bar, grid, refresh, command, bell, globe, more, copy, plus, grip, layers, drive, eject, thermo, fan, chip, pause, fresh, done, about, trash, star, help, log, site, talk }
     static let paths: [Name: String] = [
         .back: "M15 5l-7 7 7 7",
         .next: "M9 5l7 7-7 7",
@@ -48,5 +48,8 @@ extension Glyph {
         .trash: "M5 7.4h14M9.4 7.2V5.6a1.4 1.4 0 0 1 1.4-1.4h2.4a1.4 1.4 0 0 1 1.4 1.4v1.6M6.8 7.4l.7 10.6a1.9 1.9 0 0 0 1.9 1.8h5.2a1.9 1.9 0 0 0 1.9-1.8l.7-10.6M10.3 11.2v4.8M13.7 11.2v4.8",
         .star: "M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z",
         .help: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0zM9.6 9.8a2.4 2.4 0 1 1 3.7 2c-.8.5-1.3 1-1.3 1.9M12 16.3h.01",
+        .log: "M8 3.8h6l4 4v10.4a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2zM13.8 3.8V8H18M9.2 12.2h5.6M9.2 15.8h3.8",
+        .site: "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0zM15.5 8.5l-2 5-5 2 2-5z",
+        .talk: "M12 4.2c-4.7 0-8.5 3.1-8.5 7 0 2.1 1.1 4 2.9 5.3L5.6 20l4-1.9c.8.1 1.6.2 2.4.2 4.7 0 8.5-3.1 8.5-7s-3.8-7.1-8.5-7.1zM8.6 11.3h.01M12 11.3h.01M15.4 11.3h.01",
     ]
 }

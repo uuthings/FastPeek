@@ -252,10 +252,12 @@ class SettingsPane: WindowPane {
     func sync() { let s = store.value; syncs.forEach { $0(s) }; lay() }
     func lay() {
         list.lay(); let view = CGRect(x: 0, y: PageHead.high, width: bounds.width, height: max(0, bounds.height - PageHead.high)); if scroll.frame != view { scroll.frame = view }; veil.setFrameOrigin(NSPoint(x: 0, y: PageHead.high))
-        let h = max(list.frame.maxY + 24, view.height); if paper.frame.height != h { paper.setFrameSize(NSSize(width: bounds.width, height: h)) }
+        let h = max(list.frame.maxY + tail, view.height); if paper.frame.height != h { paper.setFrameSize(NSSize(width: bounds.width, height: h)) }
     }
+    /// 最后一块下面至少留多高
+    var tail: CGFloat { 24 }
     /// 里面一共要多高，给预览出图用
-    var full: CGFloat { PageHead.high + list.frame.maxY + 24 }
+    var full: CGFloat { PageHead.high + list.frame.maxY + tail }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); lay() }
     /// 底下冒出来的一句话，一会儿自己收。能再带一个按钮
     func say(_ text: String, icon: Glyph.Name = .done, bad: Bool = false, button: String = "", seconds: Double = 3, press: (() -> Void)? = nil) {
@@ -267,8 +269,8 @@ class SettingsPane: WindowPane {
         dismiss(); let card = Ask(title, "", note, button: button, danger: true, ink: ink, no: { [weak self] in self?.dismiss(); no?() }, yes: { [weak self] in self?.dismiss(); yes() })
         asking = card; card.open(by: v.isDescendant(of: self) ? v : self)
     }
-    /// 只给看的弹窗。by 是叫出它的按钮，关了键盘回到它
-    func read(by v: NSView, _ title: String, _ page: Box) { dismiss(); let card = Reader(title, page, ink: ink) { [weak self] in self?.dismiss() }; asking = card; card.open(by: v) }
+    /// 只给看的弹窗。by 是叫出它的按钮，关了键盘回到它。foot 是底下固定的一排
+    func read(by v: NSView, _ title: String, _ page: Box, foot: Reader.Foot? = nil) { dismiss(); let card = Reader(title, page, foot: foot, ink: ink) { [weak self] in self?.dismiss() }; asking = card; card.open(by: v) }
     func dismiss() { let a = asking; asking = nil; a?.close() }
     override func leave() { dismiss() }
     /// 把某一处滚到看得见

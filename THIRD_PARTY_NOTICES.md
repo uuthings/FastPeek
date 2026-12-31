@@ -1,8 +1,8 @@
 # 第三方声明 / Third-party notices
 
-FastPeek 自有代码采用 [Apache License 2.0](LICENSE)。以下内容保留各自的许可和版权声明。安装包内附有全部许可原文，可在“设置 › 关于 › 开源许可”中查看。
+FastPeek 自有代码采用 [Apache License 2.0](LICENSE)。以下内容保留各自的许可和版权声明。安装包内附有全部许可原文，位于 `FastPeek.app/Contents/Helpers/FastPeekWindow.app/Contents/Resources/Licenses.txt`。
 
-FastPeek’s own code is under the [Apache License 2.0](LICENSE). The items below keep their own licenses and copyright notices. Every license text ships with the app; see Settings › About › Open-source licenses.
+FastPeek’s own code is under the [Apache License 2.0](LICENSE). The items below keep their own licenses and copyright notices. Every license text ships with the app, in `FastPeek.app/Contents/Helpers/FastPeekWindow.app/Contents/Resources/Licenses.txt`.
 
 | 组件 / Component | 用途 / Used for | 许可 / License |
 | --- | --- | --- |
